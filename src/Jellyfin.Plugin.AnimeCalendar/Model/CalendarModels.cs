@@ -289,3 +289,102 @@ public class DomainTestResultDto
 /// Mapping entry parsed from Fribb/anime-lists.
 /// </summary>
 public sealed record AnimeListMapping(int TmdbId, string MediaType);
+
+/// <summary>
+/// Full weekly TMDB Series Calendar payload returned to the Jellyfin web client.
+/// </summary>
+public class SeriesCalendarResponseDto
+{
+    /// <summary>Gets or sets the UTC timestamp when the calendar was fetched.</summary>
+    public DateTimeOffset FetchedAtUtc { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether stale cached data was returned due to a fetch error.</summary>
+    public bool IsStale { get; set; }
+
+    /// <summary>Gets or sets an optional warning message for the UI.</summary>
+    public string? Warning { get; set; }
+
+    /// <summary>Gets or sets the total number of series entries across all 7 days.</summary>
+    public int TotalCount { get; set; }
+
+    /// <summary>Gets or sets the sorted list of distinct streaming networks/channels present in this week's calendar.</summary>
+    public List<string> AvailableNetworks { get; set; } = new();
+
+    /// <summary>Gets or sets the grouped 7-day sections.</summary>
+    public List<SeriesCalendarDayDto> Days { get; set; } = new();
+}
+
+/// <summary>
+/// Represents one day in the TMDB weekly Series Calendar.
+/// </summary>
+public class SeriesCalendarDayDto
+{
+    /// <summary>Gets or sets the stable identifier key for this day (e.g. "today", "2026-12-23").</summary>
+    public string Key { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the ISO date string ("yyyy-MM-dd").</summary>
+    public string Date { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the human-readable Italian day label (e.g. "Martedì - Oggi").</summary>
+    public string Label { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets a value indicating whether this section is today.</summary>
+    public bool IsToday { get; set; }
+
+    /// <summary>Gets or sets the TV series airing on this day.</summary>
+    public List<SeriesCalendarEntryDto> Entries { get; set; } = new();
+}
+
+/// <summary>
+/// Represents a single TV series airing entry from TMDB.
+/// </summary>
+public class SeriesCalendarEntryDto
+{
+    /// <summary>Gets or sets the TMDB TV show ID.</summary>
+    public int TmdbId { get; set; }
+
+    /// <summary>Gets or sets the localized series title.</summary>
+    public string Title { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the original series title.</summary>
+    public string? OriginalTitle { get; set; }
+
+    /// <summary>Gets or sets the localized series overview.</summary>
+    public string? Overview { get; set; }
+
+    /// <summary>Gets or sets the TMDB poster image URL.</summary>
+    public string? PosterUrl { get; set; }
+
+    /// <summary>Gets or sets the TMDB backdrop image URL.</summary>
+    public string? BackdropUrl { get; set; }
+
+    /// <summary>Gets or sets the primary streaming service or network name (e.g. Netflix, Prime Video, Disney+).</summary>
+    public string? Network { get; set; }
+
+    /// <summary>Gets or sets all networks associated with the series.</summary>
+    public List<string> Networks { get; set; } = new();
+
+    /// <summary>Gets or sets the genre names for this series.</summary>
+    public List<string> Genres { get; set; } = new();
+
+    /// <summary>Gets or sets the TMDB vote average (0 - 10).</summary>
+    public double VoteAverage { get; set; }
+
+    /// <summary>Gets or sets the air date ("yyyy-MM-dd") for this calendar entry.</summary>
+    public string AirDate { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the airing season number, if matched.</summary>
+    public int? SeasonNumber { get; set; }
+
+    /// <summary>Gets or sets the airing episode number, if matched.</summary>
+    public int? EpisodeNumber { get; set; }
+
+    /// <summary>Gets or sets the airing episode title, if matched.</summary>
+    public string? EpisodeName { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the episode has already aired.</summary>
+    public bool IsAired { get; set; }
+
+    /// <summary>Gets or sets the Seerr media status code (2=pending, 3=processing, 4=partial, 5=available).</summary>
+    public int? SeerrStatus { get; set; }
+}

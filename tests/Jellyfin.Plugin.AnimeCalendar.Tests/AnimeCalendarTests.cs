@@ -204,6 +204,109 @@ public class AnimeCalendarTests
         Assert.Equal(expected, AnimeUnityCalendarService.NormalizeBaseUrl(input));
     }
 
+    [Fact]
+    public void FormatItalianDayLabel_FormatsTodayAndFutureDates()
+    {
+        var date = new DateOnly(2026, 12, 22);
+        Assert.Equal("Martedì - Oggi", TmdbSeriesCalendarService.FormatItalianDayLabel(date, isToday: true));
+        Assert.Equal("Mercoledì - 23/12", TmdbSeriesCalendarService.FormatItalianDayLabel(date.AddDays(1), isToday: false));
+    }
+
+    [Fact]
+    public void ParseDiscoverTvPage_ExtractsShowsAndSkipsInvalidEntries()
+    {
+        string json = """
+        {
+          "page": 1,
+          "results": [
+            {
+              "id": 94997,
+              "name": "House of the Dragon",
+              "original_name": "House of the Dragon",
+              "overview": "Draghi e intrighi.",
+              "poster_path": "/dragon.jpg",
+              "backdrop_path": "/dragon_bg.jpg",
+              "vote_average": 8.4,
+              "popularity": 500.2
+            },
+            {
+              "id": 0,
+              "name": "Invalid"
+            }
+          ]
+        }
+        """;
+
+        var list = TmdbSeriesCalendarService.ParseDiscoverTvPage(json);
+        var show = Assert.Single(list);
+        Assert.Equal(94997, show.TmdbId);
+        Assert.Equal("House of the Dragon", show.Title);
+        Assert.Equal("/dragon.jpg", show.PosterPath);
+        Assert.Equal(8.4, show.VoteAverage);
+    }
+
+    [Fact]
+    public void ParseTvDetailsAndBuildEntry_MatchesNextAndLastEpisodeByDate()
+    {
+        string detailsJson = """
+        {
+          "id": 1001,
+          "name": "Sample Streaming Show",
+          "overview": "Una serie di prova.",
+          "poster_path": "/p.jpg",
+          "backdrop_path": "/b.jpg",
+          "vote_average": 8.15,
+          "networks": [
+            { "id": 213, "name": "Netflix" },
+            { "id": 999, "name": "netflix" }
+          ],
+          "genres": [
+            { "id": 18, "name": "Dramma" },
+            { "id": 10765, "name": "Sci-Fi & Fantasy" }
+          ],
+          "last_episode_to_air": {
+            "air_date": "2026-12-22",
+            "season_number": 2,
+            "episode_number": 4,
+            "name": "Episodio 4"
+          },
+          "next_episode_to_air": {
+            "air_date": "2026-12-29",
+            "season_number": 2,
+            "episode_number": 5,
+            "name": "Episodio 5"
+          }
+        }
+        """;
+
+        var details = TmdbSeriesCalendarService.ParseTvDetails(detailsJson);
+        Assert.Single(details.Networks);
+        Assert.Equal("Netflix", details.Networks[0]);
+        Assert.Equal(2, details.Genres.Count);
+
+        var summary = new TmdbSeriesCalendarService.DiscoverShowSummary
+        {
+            TmdbId = 1001,
+            Title = "Sample Streaming Show"
+        };
+
+        var today = new DateOnly(2026, 12, 22);
+        var airedEntry = TmdbSeriesCalendarService.BuildSeriesEntryForDate(summary, details, today, today);
+        Assert.Equal("Netflix", airedEntry.Network);
+        Assert.Equal("https://image.tmdb.org/t/p/w342/p.jpg", airedEntry.PosterUrl);
+        Assert.Equal(2, airedEntry.SeasonNumber);
+        Assert.Equal(4, airedEntry.EpisodeNumber);
+        Assert.Equal("Episodio 4", airedEntry.EpisodeName);
+        Assert.True(airedEntry.IsAired);
+        Assert.Equal(8.2, airedEntry.VoteAverage);
+
+        var upcomingEntry = TmdbSeriesCalendarService.BuildSeriesEntryForDate(summary, details, new DateOnly(2026, 12, 29), today);
+        Assert.Equal(2, upcomingEntry.SeasonNumber);
+        Assert.Equal(5, upcomingEntry.EpisodeNumber);
+        Assert.Equal("Episodio 5", upcomingEntry.EpisodeName);
+        Assert.False(upcomingEntry.IsAired);
+    }
+
     private sealed class DummyHttpClientFactory : IHttpClientFactory
     {
         public HttpClient CreateClient(string name) => new();

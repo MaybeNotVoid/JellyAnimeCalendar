@@ -8,6 +8,36 @@ namespace Jellyfin.Plugin.AnimeCalendar.Configuration;
 public class PluginConfiguration : BasePluginConfiguration
 {
     /// <summary>
+    /// Gets or sets a value indicating whether the Anime Calendar tab (AnimeUnity) is enabled.
+    /// </summary>
+    public bool EnableAnimeCalendar { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the Series Calendar tab (TMDB) is enabled.
+    /// </summary>
+    public bool EnableSeriesCalendar { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets the label displayed in the Jellyfin top navigation bar for the Series Calendar tab.
+    /// </summary>
+    public string SeriesTabTitle { get; set; } = "Series Calendar";
+
+    /// <summary>
+    /// Gets or sets the TMDB language used for series metadata (e.g. it-IT, en-US).
+    /// </summary>
+    public string SeriesLanguage { get; set; } = "it-IT";
+
+    /// <summary>
+    /// Gets or sets the maximum number of series fetched per day from TMDB (8 - 40).
+    /// </summary>
+    public int SeriesMaxPerDay { get; set; } = 24;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether news, talk shows, and soap operas are excluded from the Series Calendar.
+    /// </summary>
+    public bool SeriesExcludeNewsAndTalk { get; set; } = true;
+
+    /// <summary>
     /// Gets or sets the base URL of AnimeUnity (configurable in case the domain changes).
     /// </summary>
     public string AnimeUnityBaseUrl { get; set; } = "https://animeunity.cv";

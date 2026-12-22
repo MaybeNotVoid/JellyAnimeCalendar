@@ -1,13 +1,16 @@
 # JellyAnimeCalendar
 
-Plugin per Jellyfin **12.4** che aggiunge una voce **Anime Calendar** nella barra in alto con le uscite settimanali di AnimeUnity. Quando clicchi su un anime apre il modale integrato di **SeerrFin** per richiederlo al volo su Seerr/Jellyseerr.
+Plugin per Jellyfin **12.4** che aggiunge nella barra in alto due sezioni:
+- **Anime Calendar**: le uscite settimanali di AnimeUnity (con dominio modificabile e rilevamento automatico se cambia estensione).
+- **Series Calendar**: tutte le serie TV in uscita nei prossimi 7 giorni su ogni piattaforma streaming (Netflix, Prime Video, Disney+, Apple TV+, HBO, Sky, Paramount+, ecc.) tramite le API **TMDB**, con filtro per piattaforma.
 
-Se AnimeUnity cambia dominio, puoi aggiornarlo direttamente dalle impostazioni del plugin (c'è anche il rilevamento automatico che segue eventuali redirect e prova gli altri TLD noti).
+Cliccando su qualsiasi anime o serie si apre il modale integrato di **SeerrFin** per fare subito la richiesta su Seerr/Jellyseerr.
 
 ## Prerequisiti
 Sul server Jellyfin devono essere installati e attivi:
 1. **File Transformation** (`IAmParadox27`)
 2. **SeerrFin** (`varunaditya-plus/SeerrFin`) configurato con la tua istanza Seerr/Jellyseerr *(se manca, il plugin usa comunque un modale interno di ricerca/richiesta a patto di inserire URL e API Key di Seerr nelle impostazioni)*
+3. Una **TMDB API Key (v3) o Token (v4)** per il Series Calendar — se l'hai già messa in **SeerrFin** o in **SeerrHomeCarousel** viene ereditata in automatico, altrimenti la puoi inserire nelle impostazioni del plugin.
 
 ## Installazione tramite Repository GitHub
 1. Apri Jellyfin -> **Pannello Controllo** -> **Plugin** -> **Repository** -> **+ Nuovo repository**.
@@ -17,23 +20,20 @@ Sul server Jellyfin devono essere installati e attivi:
      ```text
      https://raw.githubusercontent.com/MaybeNotVoid/JellyAnimeCalendar/main/manifest.json
      ```
-3. Vai nel **Catalogo**, cerca **AnimeCalendar** e clicca **Installa**.
+3. Vai nel **Catalogo**, cerca **AnimeCalendar** e clicca **Installa** (o aggiorna alla versione più recente).
 4. Riavvia Jellyfin.
 
 ## Come funziona il modale Seerr
-Quando clicchi su un anime nel calendario:
-- Il plugin prova prima a trovare il `TMDB ID` esatto tramite `Fribb/anime-lists` usando l'`anilist_id` (o `mal_id`) letto da AnimeUnity.
-- Se il titolo è molto recente e non è ancora in lista, cerca su Seerr (e in fallback su TMDB) ripulendo suffissi tipo `Season 2`, `Part 2`, `(ITA)`.
-- Se il match è sicuro apre subito il modale di **SeerrFin** (`window.seerrFinModal.open`).
-- Se ci sono più risultati dubbi o il titolo non viene trovato subito, apre una finestra di scelta con i candidati e la barra di ricerca manuale.
+- **Series Calendar (TMDB)**: avendo già il `TMDB ID` esatto, al clic si apre subito il modale di **SeerrFin** (`window.seerrFinModal.open`).
+- **Anime Calendar (AnimeUnity)**: il plugin risolve il `TMDB ID` tramite `Fribb/anime-lists` (`anilist_id` / `mal_id`), oppure cercando su Seerr/TMDB ripulendo suffissi tipo `Season 2`, `Part 2`, `(ITA)`. Se il match è sicuro apre subito SeerrFin, altrimenti apre una finestra di scelta con ricerca manuale.
 
 ## Configurazione
 In **Pannello Controllo** -> **Plugin** -> **AnimeCalendar** trovi:
-- **Dominio AnimeUnity**: l'URL base da cui fare scraping (default `https://animeunity.cv`), modificabile in qualsiasi momento se il dominio cambia.
-- **Rilevamento automatico dominio di backup**: se il dominio salvato non risponde, segue redirect e prova gli altri TLD noti (`animeunity.cv`, `animeunity.so`, `animeunity.to`, `animeunity.cc`, `animeunity.bz`). C'è anche il tasto **Testa / Rileva dominio** per controllarlo subito.
-- **Nome e posizione** della voce nella barra in alto (dopo SeerrFin, dopo Preferiti o prima di Altro).
-- **Durata cache** del calendario (default 30 minuti), filtro lingua predefinito (`Tutti` / `SUB` / `DUB ITA`), toggle per la sezione `Indeterminato` e badge stato Seerr sulle card.
-- **URL/API Key Seerr e TMDB (opzionali)**: se li lasci vuoti il plugin li eredita in automatico da SeerrFin.
+- **Sezioni nella barra in alto**: puoi abilitare/disabilitare separatamente `Anime Calendar` e `Series Calendar`, cambiarne i nomi e la posizione.
+- **Impostazioni Series Calendar**: lingua TMDB (`it-IT` / `en-US`), numero massimo di serie al giorno (8–40) ed esclusione di telegiornali, talk show e soap opera.
+- **Dominio AnimeUnity**: l'URL base da cui fare scraping (default `https://animeunity.cv`), con rilevamento automatico dei domini di backup e pulsante **Testa / Rileva dominio**.
+- **Durata cache**, filtro lingua anime predefinito (`Tutti` / `SUB` / `DUB ITA`), sezione `Indeterminato` e badge stato Seerr sulle card.
+- **URL/API Key Seerr e TMDB (opzionali)**: se vuoti vengono letti da SeerrFin (e la chiave TMDB anche da SeerrHomeCarousel), con pulsante **Testa chiave TMDB**.
 
 ## Build locale
 Richiede `.NET SDK 10`:

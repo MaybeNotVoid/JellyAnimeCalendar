@@ -2,13 +2,22 @@
   {
     "guid": "c8e4b2a1-5f9d-4c3e-8a7b-1d2e3f4a5b6c",
     "name": "AnimeCalendar",
-    "description": "Adds an Anime Calendar tab to the Jellyfin 12.4 top bar scraped from AnimeUnity with SeerrFin request modal integration.",
-    "overview": "Scrapes the weekly AnimeUnity airing calendar (with configurable domain and automatic TLD detection) and opens the SeerrFin modal when clicking any anime.",
+    "description": "Adds Anime Calendar (AnimeUnity) and Series Calendar (TMDB) tabs to the Jellyfin 12.4 top bar with SeerrFin request modal integration.",
+    "overview": "Scrapes the weekly AnimeUnity airing calendar and loads upcoming 7-day TV series across all streaming services from TMDB, opening the SeerrFin modal when clicking any title.",
     "owner": "MaybeNotVoid",
     "category": "General",
     "imageUrl": "https://raw.githubusercontent.com/MaybeNotVoid/JellyAnimeCalendar/main/thumb.png",
     "repositoryUrl": "https://github.com/MaybeNotVoid/JellyAnimeCalendar",
     "versions": [
+      {
+        "version": "1.1.0.0",
+        "changelog": "Added TMDB Series Calendar tab covering all streaming services for the next 7 days with network filter and SeerrFin modal integration.",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/MaybeNotVoid/JellyAnimeCalendar/releases/download/v1.1.0.0/Jellyfin.Plugin.AnimeCalendar_12.4.0.zip",
+        "checksum": "1A998C43C4E8C56A7592363CCD180DB3",
+        "timestamp": "2026-12-22T00:41:01Z",
+        "dependencies": []
+      },
       {
         "version": "1.0.0.0",
         "changelog": "Release 1.0.0.0 (Jellyfin 12.4)",

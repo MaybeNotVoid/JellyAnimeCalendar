@@ -17,5 +17,6 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<SeerrBridgeService>();
         serviceCollection.AddSingleton<AnimeUnityCalendarService>();
         serviceCollection.AddSingleton<AnimeTmdbResolverService>();
+        serviceCollection.AddSingleton<TmdbSeriesCalendarService>();
     }
 }

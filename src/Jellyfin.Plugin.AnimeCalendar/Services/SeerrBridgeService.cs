@@ -44,16 +44,28 @@ public class SeerrBridgeService
     }
 
     /// <summary>
-    /// Returns effective credentials preferring AnimeCalendar configuration and falling back to SeerrFin via reflection.
+    /// Returns true if a TMDB API key/token is configured (directly, via SeerrFin, or via SeerrHomeCarousel).
+    /// </summary>
+    public bool HasTmdbKey()
+    {
+        var (_, _, tmdbKey) = GetEffectiveCredentials();
+        return !string.IsNullOrEmpty(tmdbKey);
+    }
+
+    /// <summary>
+    /// Returns effective credentials preferring AnimeCalendar configuration and falling back to SeerrFin / SeerrHomeCarousel via reflection.
     /// </summary>
     public (string? SeerrUrl, string? SeerrApiKey, string? TmdbApiKey) GetEffectiveCredentials()
     {
         var cfg = AnimeCalendarPlugin.Instance?.Configuration;
         var (sfUrl, sfKey, sfTmdb) = GetSeerrFinCredentials();
+        string? carouselTmdb = GetSeerrHomeCarouselTmdbKey();
 
         string? seerrUrl = !string.IsNullOrWhiteSpace(cfg?.SeerrUrl) ? cfg.SeerrUrl.Trim() : sfUrl;
         string? seerrKey = !string.IsNullOrWhiteSpace(cfg?.SeerrApiKey) ? cfg.SeerrApiKey.Trim() : sfKey;
-        string? tmdbKey = !string.IsNullOrWhiteSpace(cfg?.TmdbApiKey) ? cfg.TmdbApiKey.Trim() : sfTmdb;
+        string? tmdbKey = !string.IsNullOrWhiteSpace(cfg?.TmdbApiKey)
+            ? cfg.TmdbApiKey.Trim()
+            : (!string.IsNullOrWhiteSpace(sfTmdb) ? sfTmdb : carouselTmdb);
 
         if (!string.IsNullOrEmpty(seerrUrl))
         {
@@ -411,6 +423,31 @@ public class SeerrBridgeService
         catch
         {
             return (null, null, null);
+        }
+    }
+
+    private static string? GetSeerrHomeCarouselTmdbKey()
+    {
+        try
+        {
+            var carouselAssembly = AssemblyLoadContext.All
+                .SelectMany(x => x.Assemblies)
+                .FirstOrDefault(x => x.FullName?.Contains("Jellyfin.Plugin.SeerrHomeCarousel", StringComparison.OrdinalIgnoreCase) ?? false);
+
+            Type? pluginType = carouselAssembly?.GetType("Jellyfin.Plugin.SeerrHomeCarousel.SeerrHomeCarouselPlugin");
+            object? instance = pluginType?.GetProperty("Instance")?.GetValue(null);
+            object? config = instance?.GetType().GetProperty("Configuration")?.GetValue(instance);
+            if (config == null)
+            {
+                return null;
+            }
+
+            string? tmdb = config.GetType().GetProperty("TmdbApiKey")?.GetValue(config) as string;
+            return string.IsNullOrWhiteSpace(tmdb) ? null : tmdb.Trim();
+        }
+        catch
+        {
+            return null;
         }
     }
 

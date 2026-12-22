@@ -13,8 +13,56 @@
                         <h2 class="sectionTitle">AnimeCalendar</h2>
                     </div>
                     <p class="fieldDescription">
-                        Aggiunge la sezione <strong>Anime Calendar</strong> nella barra superiore di Jellyfin 12.4 leggendo il calendario da AnimeUnity e aprendo il modale di <strong>SeerrFin</strong> al clic su un titolo.
+                        Aggiunge le sezioni <strong>Anime Calendar</strong> (AnimeUnity) e <strong>Series Calendar</strong> (TMDB) nella barra superiore di Jellyfin 12.4 e apre il modale di <strong>SeerrFin</strong> al clic su un titolo.
                     </p>
+
+                    <div class="verticalSection">
+                        <h3 class="sectionTitle">Sezioni nella Barra in Alto</h3>
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label>
+                                <input id="acEnableAnimeCalendar" type="checkbox" is="emby-checkbox" />
+                                <span>Abilita Anime Calendar (AnimeUnity)</span>
+                            </label>
+                        </div>
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label>
+                                <input id="acEnableSeriesCalendar" type="checkbox" is="emby-checkbox" />
+                                <span>Abilita Series Calendar (TMDB)</span>
+                            </label>
+                            <div class="fieldDescription checkboxFieldDescription">
+                                Mostra le serie TV in uscita nei prossimi 7 giorni su tutte le piattaforme streaming usando le API TMDB.
+                            </div>
+                        </div>
+
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="acSeriesTabTitle">Nome voce Series Calendar</label>
+                            <input id="acSeriesTabTitle" type="text" is="emby-input" placeholder="Series Calendar" />
+                        </div>
+
+                        <div class="selectContainer">
+                            <label class="selectLabel" for="acSeriesLanguage">Lingua metadati TMDB</label>
+                            <select id="acSeriesLanguage" is="emby-select">
+                                <option value="it-IT">Italiano (it-IT)</option>
+                                <option value="en-US">English (en-US)</option>
+                            </select>
+                        </div>
+
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="acSeriesMaxPerDay">Massimo serie per giorno</label>
+                            <input id="acSeriesMaxPerDay" type="number" is="emby-input" min="8" max="40" step="2" />
+                            <div class="fieldDescription">Numero massimo di serie da mostrare per ogni giorno della settimana (8 - 40).</div>
+                        </div>
+
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label>
+                                <input id="acSeriesExcludeNewsAndTalk" type="checkbox" is="emby-checkbox" />
+                                <span>Escludi telegiornali, talk show e soap opera</span>
+                            </label>
+                            <div class="fieldDescription checkboxFieldDescription">
+                                Mantiene il calendario pulito con le vere serie TV e gli show di streaming.
+                            </div>
+                        </div>
+                    </div>
 
                     <div class="verticalSection">
                         <h3 class="sectionTitle">Sorgente AnimeUnity</h3>
@@ -115,7 +163,16 @@
                         <div class="inputContainer">
                             <label class="inputLabel inputLabelUnfocused" for="acTmdbApiKey">TMDB API Key (v3) o Token (v4)</label>
                             <input id="acTmdbApiKey" type="password" is="emby-input" />
+                            <div class="fieldDescription">
+                                Necessaria per il <strong>Series Calendar</strong>. Se lasciata vuota viene ereditata automaticamente da SeerrFin o SeerrHomeCarousel.
+                            </div>
                         </div>
+                        <div style="display:flex;gap:10px;flex-wrap:wrap;margin:10px 0 6px;">
+                            <button id="acTestTmdbBtn" is="emby-button" type="button" class="raised">
+                                <span>Testa chiave TMDB</span>
+                            </button>
+                        </div>
+                        <div id="acTmdbStatus" class="fieldDescription" style="min-height:1.4em;"></div>
                     </div>
 
                     <div>
@@ -132,15 +189,27 @@
                 const PLUGIN_ID = 'c8e4b2a1-5f9d-4c3e-8a7b-1d2e3f4a5b6c';
                 const page = document.querySelector('#AnimeCalendarConfigPage');
                 const statusEl = page.querySelector('#acDomainStatus');
+                const tmdbStatusEl = page.querySelector('#acTmdbStatus');
 
                 function setStatus(text, color) {
                     statusEl.textContent = text || '';
                     statusEl.style.color = color || '';
                 }
 
+                function setTmdbStatus(text, color) {
+                    tmdbStatusEl.textContent = text || '';
+                    tmdbStatusEl.style.color = color || '';
+                }
+
                 page.addEventListener('pageshow', function () {
                     Dashboard.showLoadingMsg();
                     ApiClient.getPluginConfiguration(PLUGIN_ID).then(function (cfg) {
+                        page.querySelector('#acEnableAnimeCalendar').checked = cfg.EnableAnimeCalendar !== false;
+                        page.querySelector('#acEnableSeriesCalendar').checked = cfg.EnableSeriesCalendar !== false;
+                        page.querySelector('#acSeriesTabTitle').value = cfg.SeriesTabTitle || 'Series Calendar';
+                        page.querySelector('#acSeriesLanguage').value = cfg.SeriesLanguage || 'it-IT';
+                        page.querySelector('#acSeriesMaxPerDay').value = cfg.SeriesMaxPerDay || 24;
+                        page.querySelector('#acSeriesExcludeNewsAndTalk').checked = cfg.SeriesExcludeNewsAndTalk !== false;
                         page.querySelector('#acAnimeUnityBaseUrl').value = cfg.AnimeUnityBaseUrl || 'https://animeunity.cv';
                         page.querySelector('#acAutoDetectDomain').checked = cfg.AutoDetectDomain !== false;
                         page.querySelector('#acTabTitle').value = cfg.TabTitle || 'Anime Calendar';
@@ -193,10 +262,35 @@
                     });
                 });
 
+                page.querySelector('#acTestTmdbBtn').addEventListener('click', function () {
+                    const key = page.querySelector('#acTmdbApiKey').value.trim();
+                    setTmdbStatus('Verifica connessione TMDB in corso...', '');
+                    ApiClient.ajax({
+                        url: ApiClient.getUrl('AnimeCalendar/test-tmdb' + (key ? '?apiKey=' + encodeURIComponent(key) : '')),
+                        type: 'GET',
+                        dataType: 'json'
+                    }).then(function (res) {
+                        if (res && (res.Success || res.success)) {
+                            setTmdbStatus(res.Message || res.message || 'TMDB ok.', '#4ade80');
+                        } else {
+                            setTmdbStatus((res && (res.Message || res.message)) || 'Chiave TMDB non valida.', '#f87171');
+                        }
+                    }).catch(function () {
+                        setTmdbStatus('Errore durante il test TMDB.', '#f87171');
+                    });
+                });
+
                 page.querySelector('#AnimeCalendarConfigForm').addEventListener('submit', function (e) {
                     e.preventDefault();
                     Dashboard.showLoadingMsg();
                     ApiClient.getPluginConfiguration(PLUGIN_ID).then(function (cfg) {
+                        cfg.EnableAnimeCalendar = page.querySelector('#acEnableAnimeCalendar').checked;
+                        cfg.EnableSeriesCalendar = page.querySelector('#acEnableSeriesCalendar').checked;
+                        cfg.SeriesTabTitle = page.querySelector('#acSeriesTabTitle').value.trim() || 'Series Calendar';
+                        cfg.SeriesLanguage = page.querySelector('#acSeriesLanguage').value || 'it-IT';
+                        const maxDay = parseInt(page.querySelector('#acSeriesMaxPerDay').value, 10);
+                        cfg.SeriesMaxPerDay = isNaN(maxDay) ? 24 : Math.min(40, Math.max(8, maxDay));
+                        cfg.SeriesExcludeNewsAndTalk = page.querySelector('#acSeriesExcludeNewsAndTalk').checked;
                         cfg.AnimeUnityBaseUrl = page.querySelector('#acAnimeUnityBaseUrl').value.trim() || 'https://animeunity.cv';
                         cfg.AutoDetectDomain = page.querySelector('#acAutoDetectDomain').checked;
                         cfg.TabTitle = page.querySelector('#acTabTitle').value.trim() || 'Anime Calendar';

@@ -3,7 +3,8 @@
 
     const NAV_ATTR = 'data-anime-calendar-nav';
     const PANEL_ATTR = 'data-anime-calendar-panel';
-    const ROUTE_HASH = '#/home?animeCalendar=1';
+    const ANIME_ROUTE_HASH = '#/home?animeCalendar=1';
+    const SERIES_ROUTE_HASH = '#/home?seriesCalendar=1';
     const ACTIVE_MAIN_CLASS = 'ac-modern-active';
 
     const SEERR_STATUS = {
@@ -15,22 +16,36 @@
 
     const state = {
         config: {
+            enableAnimeCalendar: true,
             tabTitle: 'Anime Calendar',
+            enableSeriesCalendar: true,
+            seriesTabTitle: 'Series Calendar',
             tabPosition: 'afterSeerrFin',
             showUndeterminedSection: true,
             defaultLanguageFilter: 'all',
             enableSeerrStatusBadges: true,
             animeUnityBaseUrl: 'https://animeunity.cv',
-            hasSeerrBackend: false
+            hasSeerrBackend: false,
+            hasTmdbKey: false
         },
         configLoaded: false,
         configPromise: null,
+        // Anime Calendar state
         calendar: null,
         loading: false,
         selectedDay: 'all',
         langFilter: 'all',
         searchQuery: '',
         busyAnimeIds: {},
+        // Series Calendar (TMDB) state
+        seriesCalendar: null,
+        seriesLoading: false,
+        seriesSelectedDay: 'all',
+        seriesNetworkFilter: 'all',
+        seriesSearchQuery: '',
+        seriesError: null,
+        seriesMissingTmdbKey: false,
+        // Modal & observer
         modalEl: null,
         modalEscHandler: null,
         observer: null
@@ -45,14 +60,20 @@
             .replace(/'/g, '&#39;');
     }
 
-    function isCalendarRoute() {
+    function getActiveMode() {
         const hash = String(window.location.hash || '');
         const qIdx = hash.indexOf('?');
         if (qIdx === -1) {
-            return false;
+            return null;
         }
         const params = new URLSearchParams(hash.slice(qIdx + 1));
-        return params.get('animeCalendar') === '1';
+        if (params.get('seriesCalendar') === '1') {
+            return 'series';
+        }
+        if (params.get('animeCalendar') === '1') {
+            return 'anime';
+        }
+        return null;
     }
 
     function fetchJson(path, options) {
@@ -62,6 +83,13 @@
             dataType: 'json'
         }, options || {});
         return ApiClient.ajax(opts);
+    }
+
+    function getField(obj, pascal, camel) {
+        if (!obj) {
+            return undefined;
+        }
+        return obj[pascal] !== undefined ? obj[pascal] : obj[camel];
     }
 
     function loadClientConfig() {
@@ -89,15 +117,47 @@
         return state.configPromise;
     }
 
-    function insertNavLink(nav, node, position, isDrawer) {
+    function getEnabledTabs() {
+        const tabs = [];
+        if (state.config.enableAnimeCalendar !== false) {
+            tabs.push({
+                mode: 'anime',
+                title: state.config.tabTitle || 'Anime Calendar',
+                icon: 'calendar_month',
+                href: ANIME_ROUTE_HASH
+            });
+        }
+        if (state.config.enableSeriesCalendar !== false) {
+            tabs.push({
+                mode: 'series',
+                title: state.config.seriesTabTitle || 'Series Calendar',
+                icon: 'live_tv',
+                href: SERIES_ROUTE_HASH
+            });
+        }
+        return tabs;
+    }
+
+    function insertNavNodes(nav, nodes, position, isDrawer) {
+        if (!nodes.length) {
+            return;
+        }
         const children = Array.from(nav.children);
         const targetPos = position || 'afterSeerrFin';
+
+        function insertAfter(anchor) {
+            let current = anchor;
+            nodes.forEach(function (node) {
+                current.insertAdjacentElement('afterend', node);
+                current = node;
+            });
+        }
 
         if (targetPos === 'afterFavorites') {
             const fav = nav.querySelector('a[href^="#/home?tab=1"]');
             const anchor = fav ? (isDrawer ? fav.closest('li') || fav : fav) : null;
             if (anchor && anchor.parentElement === nav) {
-                anchor.insertAdjacentElement('afterend', node);
+                insertAfter(anchor);
                 return;
             }
         }
@@ -108,7 +168,7 @@
                 const lastSf = sfLinks[sfLinks.length - 1];
                 const anchor = isDrawer ? lastSf.closest('li') || lastSf : lastSf;
                 if (anchor && anchor.parentElement === nav) {
-                    anchor.insertAdjacentElement('afterend', node);
+                    insertAfter(anchor);
                     return;
                 }
             }
@@ -120,24 +180,28 @@
                 return el.matches('button') && (txt === 'altro' || txt === 'more' || !!el.querySelector('[data-testid="KeyboardArrowDownIcon"], .expand_more'));
             });
             if (moreEl) {
-                nav.insertBefore(node, moreEl);
+                nodes.forEach(function (node) {
+                    nav.insertBefore(node, moreEl);
+                });
                 return;
             }
         }
 
-        nav.appendChild(node);
+        nodes.forEach(function (node) {
+            nav.appendChild(node);
+        });
     }
 
-    function buildModernNavNode(templateLink, isDrawer, title) {
+    function buildModernNavNode(templateLink, isDrawer, tabDef) {
         const link = templateLink.cloneNode(false);
         link.removeAttribute('id');
         link.removeAttribute('data-sleekfin-current');
         link.removeAttribute('data-sleekfin-header-link');
         link.removeAttribute('data-seerrfin-runtime-nav');
         link.removeAttribute('aria-current');
-        link.setAttribute('href', ROUTE_HASH);
-        link.setAttribute(NAV_ATTR, 'true');
-        link.classList.remove('active', 'Mui-selected');
+        link.setAttribute('href', tabDef.href);
+        link.setAttribute(NAV_ATTR, tabDef.mode);
+        link.classList.remove('active', 'Mui-selected', 'ac-nav-active');
 
         const templateIconWrap = isDrawer
             ? templateLink.querySelector('.MuiListItemIcon-root')
@@ -146,7 +210,7 @@
         const icon = document.createElement('span');
         icon.className = 'material-icons notranslate MuiIcon-root MuiIcon-fontSizeMedium ac-nav-icon';
         icon.setAttribute('aria-hidden', 'true');
-        icon.textContent = 'calendar_month';
+        icon.textContent = tabDef.icon;
         iconWrap.appendChild(icon);
         link.appendChild(iconWrap);
 
@@ -155,46 +219,59 @@
             const textWrap = templateTextWrap ? templateTextWrap.cloneNode(false) : document.createElement('div');
             const span = document.createElement('span');
             span.className = 'MuiTypography-root MuiTypography-body1 MuiListItemText-primary';
-            span.textContent = title;
+            span.textContent = tabDef.title;
             textWrap.appendChild(span);
             link.appendChild(textWrap);
 
             const li = templateLink.parentElement ? templateLink.parentElement.cloneNode(false) : document.createElement('li');
-            li.setAttribute(NAV_ATTR, 'true');
+            li.setAttribute(NAV_ATTR, tabDef.mode);
             li.appendChild(link);
             return li;
         }
 
         const labelSpan = document.createElement('span');
         labelSpan.className = 'ac-nav-label';
-        labelSpan.textContent = title;
+        labelSpan.textContent = tabDef.title;
         link.appendChild(labelSpan);
         return link;
     }
 
     function ensureModernNavLinks() {
-        const title = state.config.tabTitle || 'Anime Calendar';
+        const tabs = getEnabledTabs();
         const pos = state.config.tabPosition || 'afterSeerrFin';
         const navs = document.querySelectorAll('header.MuiAppBar-root .MuiToolbar-root > .MuiStack-root, .MuiDrawer-paper ul.MuiList-root');
 
         navs.forEach(function (nav) {
             const isDrawer = nav.matches('ul');
-            const existing = nav.querySelector('[' + NAV_ATTR + ']');
             const templateLink = nav.querySelector('a[href^="#/home?tab=1"]') || nav.querySelector('a[href^="#/home"]');
             if (!templateLink) {
                 return;
             }
 
-            if (existing) {
-                const labelEl = existing.querySelector('.ac-nav-label, .MuiListItemText-primary');
-                if (labelEl && labelEl.textContent !== title) {
-                    labelEl.textContent = title;
+            // Remove disabled tabs if present
+            nav.querySelectorAll(':scope > [' + NAV_ATTR + ']').forEach(function (el) {
+                const mode = el.getAttribute(NAV_ATTR);
+                if (!tabs.some(function (t) { return t.mode === mode; })) {
+                    el.remove();
                 }
-                return;
-            }
+            });
 
-            const node = buildModernNavNode(templateLink, isDrawer, title);
-            insertNavLink(nav, node, pos, isDrawer);
+            const missingNodes = [];
+            tabs.forEach(function (tabDef) {
+                const existing = nav.querySelector('[' + NAV_ATTR + '="' + tabDef.mode + '"]');
+                if (existing) {
+                    const labelEl = existing.querySelector('.ac-nav-label, .MuiListItemText-primary');
+                    if (labelEl && labelEl.textContent !== tabDef.title) {
+                        labelEl.textContent = tabDef.title;
+                    }
+                    return;
+                }
+                missingNodes.push(buildModernNavNode(templateLink, isDrawer, tabDef));
+            });
+
+            if (missingNodes.length > 0) {
+                insertNavNodes(nav, missingNodes, pos, isDrawer);
+            }
         });
     }
 
@@ -203,30 +280,36 @@
             return;
         }
         const slider = document.querySelector('.headerTabs .emby-tabs-slider');
-        if (!slider || slider.querySelector('[' + NAV_ATTR + ']')) {
+        if (!slider) {
             return;
         }
 
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.setAttribute('is', 'emby-button');
-        btn.setAttribute(NAV_ATTR, 'true');
-        btn.className = 'emby-tab-button';
-        btn.innerHTML = '<div class="emby-button-foreground">' + escapeHtml(state.config.tabTitle || 'Anime Calendar') + '</div>';
-        btn.addEventListener('click', function (e) {
-            e.preventDefault();
-            e.stopPropagation();
-            window.location.hash = ROUTE_HASH;
-            syncRouteState();
+        getEnabledTabs().forEach(function (tabDef) {
+            if (slider.querySelector('[' + NAV_ATTR + '="' + tabDef.mode + '"]')) {
+                return;
+            }
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.setAttribute('is', 'emby-button');
+            btn.setAttribute(NAV_ATTR, tabDef.mode);
+            btn.className = 'emby-tab-button';
+            btn.innerHTML = '<div class="emby-button-foreground">' + escapeHtml(tabDef.title) + '</div>';
+            btn.addEventListener('click', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                window.location.hash = tabDef.href;
+                syncRouteState();
+            });
+            slider.appendChild(btn);
         });
-        slider.appendChild(btn);
     }
 
-    function syncNavActiveState(active) {
+    function syncNavActiveState(activeMode) {
         document.querySelectorAll('a[' + NAV_ATTR + '], button[' + NAV_ATTR + ']').forEach(function (el) {
-            el.classList.toggle('ac-nav-active', active);
-            el.classList.toggle('emby-tab-button-active', active && el.classList.contains('emby-tab-button'));
-            if (active) {
+            const isThisActive = !!activeMode && el.getAttribute(NAV_ATTR) === activeMode;
+            el.classList.toggle('ac-nav-active', isThisActive);
+            el.classList.toggle('emby-tab-button-active', isThisActive && el.classList.contains('emby-tab-button'));
+            if (isThisActive) {
                 el.setAttribute('aria-current', 'page');
             } else {
                 el.removeAttribute('aria-current');
@@ -251,15 +334,15 @@
     }
 
     function syncRouteState() {
-        const active = isCalendarRoute();
-        syncNavActiveState(active);
+        const activeMode = getActiveMode();
+        syncNavActiveState(activeMode);
 
         const main = document.querySelector('main') || document.querySelector('.mainAnimatedPages');
         if (!main) {
             return;
         }
 
-        if (active) {
+        if (activeMode) {
             const pair = getOrCreatePanel();
             if (!pair) {
                 return;
@@ -273,10 +356,24 @@
             pair.main.classList.add(ACTIVE_MAIN_CLASS);
             pair.panel.classList.add('is-active');
 
-            if (!state.calendar && !state.loading) {
-                loadCalendar(false);
-            } else if (state.calendar) {
-                renderCalendar(pair.panel);
+            if (activeMode === 'series') {
+                if (!state.seriesCalendar && !state.seriesLoading && !state.seriesError) {
+                    loadSeriesCalendar(false);
+                } else if (state.seriesLoading) {
+                    renderLoading(pair.panel, state.config.seriesTabTitle || 'Series Calendar', 'Caricamento serie in uscita da TMDB...');
+                } else if (state.seriesError) {
+                    renderSeriesError(pair.panel, state.seriesError, state.seriesMissingTmdbKey);
+                } else if (state.seriesCalendar) {
+                    renderSeriesCalendar(pair.panel);
+                }
+            } else {
+                if (!state.calendar && !state.loading) {
+                    loadAnimeCalendar(false);
+                } else if (state.loading) {
+                    renderLoading(pair.panel, state.config.tabTitle || 'Anime Calendar', 'Caricamento calendario AnimeUnity...');
+                } else if (state.calendar) {
+                    renderAnimeCalendar(pair.panel);
+                }
             }
         } else {
             main.classList.remove(ACTIVE_MAIN_CLASS);
@@ -286,14 +383,37 @@
         }
     }
 
-    function loadCalendar(forceRefresh) {
+    function buildModeSwitcher(activeMode) {
+        const tabs = getEnabledTabs();
+        if (tabs.length < 2) {
+            return null;
+        }
+        const wrap = document.createElement('div');
+        wrap.className = 'ac-mode-switch';
+        tabs.forEach(function (tab) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'ac-mode-btn' + (tab.mode === activeMode ? ' is-active' : '');
+            btn.innerHTML = '<span class="material-icons">' + escapeHtml(tab.icon) + '</span><span>' + escapeHtml(tab.mode === 'anime' ? 'Anime' : 'Serie TV') + '</span>';
+            btn.addEventListener('click', function () {
+                if (tab.mode !== activeMode) {
+                    window.location.hash = tab.href;
+                    syncRouteState();
+                }
+            });
+            wrap.appendChild(btn);
+        });
+        return wrap;
+    }
+
+    function loadAnimeCalendar(forceRefresh) {
         if (state.loading) {
             return;
         }
         state.loading = true;
         const pair = getOrCreatePanel();
-        if (pair) {
-            renderLoading(pair.panel);
+        if (pair && getActiveMode() === 'anime') {
+            renderLoading(pair.panel, state.config.tabTitle || 'Anime Calendar', 'Caricamento calendario AnimeUnity...');
         }
 
         const qs = forceRefresh ? '?refresh=true' : '';
@@ -310,16 +430,62 @@
             .catch(function (err) {
                 console.warn('AnimeCalendar • Errore caricamento calendario:', err);
                 const msg = (err && err.responseJSON && err.responseJSON.message) || 'Impossibile caricare il calendario da AnimeUnity.';
-                if (pair) {
-                    renderError(pair.panel, msg);
+                if (pair && getActiveMode() === 'anime') {
+                    renderError(pair.panel, state.config.tabTitle || 'Anime Calendar', msg, function () { loadAnimeCalendar(true); }, 'anime');
                 }
                 state.calendar = null;
             })
             .finally(function () {
                 state.loading = false;
                 const latest = getOrCreatePanel();
-                if (latest && isCalendarRoute() && state.calendar) {
-                    renderCalendar(latest.panel);
+                if (latest && getActiveMode() === 'anime' && state.calendar) {
+                    renderAnimeCalendar(latest.panel);
+                }
+            });
+    }
+
+    function loadSeriesCalendar(forceRefresh) {
+        if (state.seriesLoading) {
+            return;
+        }
+        state.seriesLoading = true;
+        state.seriesError = null;
+        state.seriesMissingTmdbKey = false;
+
+        const pair = getOrCreatePanel();
+        if (pair && getActiveMode() === 'series') {
+            renderLoading(pair.panel, state.config.seriesTabTitle || 'Series Calendar', 'Caricamento serie in uscita da TMDB...');
+        }
+
+        const qs = forceRefresh ? '?refresh=true' : '';
+        fetchJson('AnimeCalendar/series-calendar' + qs)
+            .then(function (data) {
+                state.seriesCalendar = data;
+                state.seriesError = null;
+                state.seriesMissingTmdbKey = false;
+                if (state.seriesSelectedDay !== 'all' && data && Array.isArray(data.Days || data.days)) {
+                    const days = data.Days || data.days;
+                    if (!days.some(function (d) { return (d.Key || d.key) === state.seriesSelectedDay; })) {
+                        state.seriesSelectedDay = 'all';
+                    }
+                }
+            })
+            .catch(function (err) {
+                console.warn('AnimeCalendar • Errore caricamento Series Calendar:', err);
+                const json = (err && err.responseJSON) || null;
+                state.seriesMissingTmdbKey = !!(json && (json.missingTmdbKey || json.MissingTmdbKey));
+                state.seriesError = (json && json.message) || 'Impossibile caricare il calendario serie TV da TMDB.';
+                state.seriesCalendar = null;
+            })
+            .finally(function () {
+                state.seriesLoading = false;
+                const latest = getOrCreatePanel();
+                if (latest && getActiveMode() === 'series') {
+                    if (state.seriesError) {
+                        renderSeriesError(latest.panel, state.seriesError, state.seriesMissingTmdbKey);
+                    } else if (state.seriesCalendar) {
+                        renderSeriesCalendar(latest.panel);
+                    }
                 }
             });
     }
@@ -346,14 +512,32 @@
         return d.toLocaleString('it-IT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
     }
 
-    function getField(obj, pascal, camel) {
-        if (!obj) {
-            return undefined;
+    function formatEpisodeCode(season, episode) {
+        if (episode == null || episode === '') {
+            return '';
         }
-        return obj[pascal] !== undefined ? obj[pascal] : obj[camel];
+        const ep = String(episode).padStart(2, '0');
+        if (season != null && season !== '') {
+            return 'S' + String(season).padStart(2, '0') + 'E' + ep;
+        }
+        return 'Ep. ' + episode;
     }
 
-    function getVisibleDays() {
+    function getNetworkBadgeClass(network) {
+        const n = String(network || '').toLowerCase();
+        if (n.indexOf('netflix') !== -1) return 'ac-net-netflix';
+        if (n.indexOf('prime') !== -1 || n.indexOf('amazon') !== -1) return 'ac-net-prime';
+        if (n.indexOf('disney') !== -1) return 'ac-net-disney';
+        if (n.indexOf('apple') !== -1) return 'ac-net-apple';
+        if (n.indexOf('hbo') !== -1 || n === 'max' || n.indexOf(' max') !== -1) return 'ac-net-hbo';
+        if (n.indexOf('paramount') !== -1) return 'ac-net-paramount';
+        if (n.indexOf('sky') !== -1) return 'ac-net-sky';
+        if (n.indexOf('hulu') !== -1) return 'ac-net-hulu';
+        if (n.indexOf('crunchyroll') !== -1) return 'ac-net-crunchyroll';
+        return 'ac-net-default';
+    }
+
+    function getVisibleAnimeDays() {
         const cal = state.calendar;
         if (!cal) {
             return [];
@@ -368,7 +552,7 @@
         });
     }
 
-    function filterEntries(entries) {
+    function filterAnimeEntries(entries) {
         const q = state.searchQuery.trim().toLowerCase();
         return (entries || []).filter(function (entry) {
             const isDub = !!getField(entry, 'IsDub', 'isDub');
@@ -388,24 +572,56 @@
         });
     }
 
-    function renderLoading(panel) {
+    function filterSeriesEntries(entries) {
+        const q = state.seriesSearchQuery.trim().toLowerCase();
+        const netFilter = state.seriesNetworkFilter;
+        return (entries || []).filter(function (entry) {
+            const network = String(getField(entry, 'Network', 'network') || '');
+            const networks = getField(entry, 'Networks', 'networks') || [];
+            if (netFilter && netFilter !== 'all') {
+                const matchesPrimary = network.toLowerCase() === netFilter.toLowerCase();
+                const matchesAny = networks.some(function (n) { return String(n).toLowerCase() === netFilter.toLowerCase(); });
+                if (!matchesPrimary && !matchesAny) {
+                    return false;
+                }
+            }
+            if (q) {
+                const title = String(getField(entry, 'Title', 'title') || '').toLowerCase();
+                const origTitle = String(getField(entry, 'OriginalTitle', 'originalTitle') || '').toLowerCase();
+                const netLower = network.toLowerCase();
+                if (title.indexOf(q) === -1 && origTitle.indexOf(q) === -1 && netLower.indexOf(q) === -1) {
+                    return false;
+                }
+            }
+            return true;
+        });
+    }
+
+    function renderLoading(panel, title, message) {
+        const switcher = buildModeSwitcher(getActiveMode());
         panel.innerHTML =
             '<div class="ac-container">'
             + '<div class="ac-hero">'
-            + '<div class="ac-title-wrap"><h1 class="ac-title">' + escapeHtml(state.config.tabTitle || 'Anime Calendar') + '</h1></div>'
+            + '<div class="ac-title-wrap"><h1 class="ac-title">' + escapeHtml(title) + '</h1></div>'
+            + '<div class="ac-switcher-slot"></div>'
             + '</div>'
             + '<div class="ac-loading">'
             + '<div class="ac-spinner"></div>'
-            + '<span>Caricamento calendario AnimeUnity...</span>'
+            + '<span>' + escapeHtml(message) + '</span>'
             + '</div>'
             + '</div>';
+        if (switcher) {
+            panel.querySelector('.ac-switcher-slot').appendChild(switcher);
+        }
     }
 
-    function renderError(panel, message) {
+    function renderError(panel, title, message, onRetry, mode) {
+        const switcher = buildModeSwitcher(mode);
         panel.innerHTML =
             '<div class="ac-container">'
             + '<div class="ac-hero">'
-            + '<div class="ac-title-wrap"><h1 class="ac-title">' + escapeHtml(state.config.tabTitle || 'Anime Calendar') + '</h1></div>'
+            + '<div class="ac-title-wrap"><h1 class="ac-title">' + escapeHtml(title) + '</h1></div>'
+            + '<div class="ac-switcher-slot"></div>'
             + '</div>'
             + '<div class="ac-error">'
             + '<span class="material-icons ac-error-icon">error_outline</span>'
@@ -413,16 +629,48 @@
             + '<button type="button" class="ac-btn ac-btn-primary" data-ac-retry="true">Riprova</button>'
             + '</div>'
             + '</div>';
+        if (switcher) {
+            panel.querySelector('.ac-switcher-slot').appendChild(switcher);
+        }
+        const retryBtn = panel.querySelector('[data-ac-retry]');
+        if (retryBtn) {
+            retryBtn.addEventListener('click', onRetry);
+        }
+    }
 
+    function renderSeriesError(panel, message, missingTmdbKey) {
+        const title = state.config.seriesTabTitle || 'Series Calendar';
+        if (!missingTmdbKey) {
+            renderError(panel, title, message, function () { loadSeriesCalendar(true); }, 'series');
+            return;
+        }
+        const switcher = buildModeSwitcher('series');
+        panel.innerHTML =
+            '<div class="ac-container">'
+            + '<div class="ac-hero">'
+            + '<div class="ac-title-wrap"><h1 class="ac-title">' + escapeHtml(title) + '</h1></div>'
+            + '<div class="ac-switcher-slot"></div>'
+            + '</div>'
+            + '<div class="ac-error">'
+            + '<span class="material-icons ac-error-icon">vpn_key</span>'
+            + '<div class="ac-error-text">' + escapeHtml(message) + '</div>'
+            + '<div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;">'
+            + '<button type="button" class="ac-btn ac-btn-primary" data-ac-retry="true">Riprova</button>'
+            + '</div>'
+            + '</div>'
+            + '</div>';
+        if (switcher) {
+            panel.querySelector('.ac-switcher-slot').appendChild(switcher);
+        }
         const retryBtn = panel.querySelector('[data-ac-retry]');
         if (retryBtn) {
             retryBtn.addEventListener('click', function () {
-                loadCalendar(true);
+                loadSeriesCalendar(true);
             });
         }
     }
 
-    function buildEntryCard(entry) {
+    function buildAnimeEntryCard(entry) {
         const animeId = getField(entry, 'AnimeId', 'animeId');
         const title = getField(entry, 'Title', 'title') || 'Senza titolo';
         const posterUrl = getField(entry, 'PosterUrl', 'posterUrl');
@@ -485,7 +733,6 @@
             posterWrap.appendChild(img);
         }
 
-        // Top-left badge (time / aired / late / paused)
         const leftBadgeWrap = document.createElement('div');
         leftBadgeWrap.className = 'ac-badges-left';
 
@@ -511,10 +758,8 @@
             b.textContent = timeLabel;
             leftBadgeWrap.appendChild(b);
         }
-
         posterWrap.appendChild(leftBadgeWrap);
 
-        // Top-right badge (DUB / SUB + optional Seerr status)
         const rightBadgeWrap = document.createElement('div');
         rightBadgeWrap.className = 'ac-badges-right';
 
@@ -529,10 +774,8 @@
             sb.textContent = SEERR_STATUS[seerrStatus].text;
             rightBadgeWrap.appendChild(sb);
         }
-
         posterWrap.appendChild(rightBadgeWrap);
 
-        // Bottom-left episode pill
         if (nextEp && !isAired) {
             const epBadge = document.createElement('span');
             epBadge.className = 'ac-ep-pill';
@@ -540,7 +783,6 @@
             posterWrap.appendChild(epBadge);
         }
 
-        // Hover overlay
         const overlay = document.createElement('div');
         overlay.className = 'ac-card-overlay';
         overlay.innerHTML =
@@ -550,7 +792,6 @@
             + '<span class="ac-overlay-label">' + (seerrStatus === 5 ? 'Apri in Seerr' : 'Richiedi su Seerr') + '</span>';
         posterWrap.appendChild(overlay);
 
-        // Loading spinner overlay while resolving
         const busyOverlay = document.createElement('div');
         busyOverlay.className = 'ac-card-busy-overlay';
         busyOverlay.innerHTML = '<div class="ac-spinner ac-spinner-sm"></div>';
@@ -600,14 +841,141 @@
         return card;
     }
 
-    function renderCalendar(panel) {
+    function buildSeriesEntryCard(entry) {
+        const tmdbId = getField(entry, 'TmdbId', 'tmdbId');
+        const title = getField(entry, 'Title', 'title') || 'Senza titolo';
+        const posterUrl = getField(entry, 'PosterUrl', 'posterUrl');
+        const network = getField(entry, 'Network', 'network') || '';
+        const vote = Number(getField(entry, 'VoteAverage', 'voteAverage') || 0);
+        const seasonNum = getField(entry, 'SeasonNumber', 'seasonNumber');
+        const epNum = getField(entry, 'EpisodeNumber', 'episodeNumber');
+        const epName = getField(entry, 'EpisodeName', 'episodeName') || '';
+        const isAired = !!getField(entry, 'IsAired', 'isAired');
+        const seerrStatus = getField(entry, 'SeerrStatus', 'seerrStatus');
+
+        const card = document.createElement('div');
+        card.className = 'ac-card';
+        card.setAttribute('role', 'button');
+        card.setAttribute('tabindex', '0');
+        card.setAttribute('data-tmdb-id', String(tmdbId));
+
+        const posterWrap = document.createElement('div');
+        posterWrap.className = 'ac-poster-wrap';
+
+        const fallbackText = document.createElement('div');
+        fallbackText.className = 'ac-poster-fallback';
+        fallbackText.textContent = title;
+        posterWrap.appendChild(fallbackText);
+
+        if (posterUrl) {
+            const img = document.createElement('img');
+            img.className = 'ac-poster-img';
+            img.loading = 'lazy';
+            img.alt = title;
+            img.src = posterUrl;
+            img.addEventListener('error', function () {
+                img.remove();
+            });
+            posterWrap.appendChild(img);
+        }
+
+        const leftBadgeWrap = document.createElement('div');
+        leftBadgeWrap.className = 'ac-badges-left';
+        if (network) {
+            const netBadge = document.createElement('span');
+            netBadge.className = 'ac-badge ac-net-badge ' + getNetworkBadgeClass(network);
+            netBadge.textContent = network;
+            netBadge.title = (getField(entry, 'Networks', 'networks') || [network]).join(', ');
+            leftBadgeWrap.appendChild(netBadge);
+        }
+        posterWrap.appendChild(leftBadgeWrap);
+
+        const rightBadgeWrap = document.createElement('div');
+        rightBadgeWrap.className = 'ac-badges-right';
+        if (vote > 0) {
+            const ratingBadge = document.createElement('span');
+            ratingBadge.className = 'ac-badge ac-badge-rating';
+            ratingBadge.textContent = '★ ' + vote.toFixed(1);
+            rightBadgeWrap.appendChild(ratingBadge);
+        }
+        if (state.config.enableSeerrStatusBadges && seerrStatus && SEERR_STATUS[seerrStatus]) {
+            const sb = document.createElement('span');
+            sb.className = 'ac-badge ac-seerr-badge ' + SEERR_STATUS[seerrStatus].cls;
+            sb.textContent = SEERR_STATUS[seerrStatus].text;
+            rightBadgeWrap.appendChild(sb);
+        }
+        posterWrap.appendChild(rightBadgeWrap);
+
+        const epCode = formatEpisodeCode(seasonNum, epNum);
+        if (epCode) {
+            const epBadge = document.createElement('span');
+            epBadge.className = 'ac-ep-pill' + (isAired ? ' ac-ep-aired' : '');
+            epBadge.textContent = epCode;
+            posterWrap.appendChild(epBadge);
+        } else if (isAired) {
+            const epBadge = document.createElement('span');
+            epBadge.className = 'ac-ep-pill ac-ep-aired';
+            epBadge.textContent = 'Uscito';
+            posterWrap.appendChild(epBadge);
+        }
+
+        const overlay = document.createElement('div');
+        overlay.className = 'ac-card-overlay';
+        overlay.innerHTML =
+            '<span class="ac-overlay-btn">'
+            + '<span class="material-icons">' + (seerrStatus === 5 ? 'play_arrow' : 'add') + '</span>'
+            + '</span>'
+            + '<span class="ac-overlay-label">' + (seerrStatus === 5 ? 'Apri in Seerr' : 'Richiedi su Seerr') + '</span>';
+        posterWrap.appendChild(overlay);
+
+        const body = document.createElement('div');
+        body.className = 'ac-card-body';
+
+        const titleEl = document.createElement('div');
+        titleEl.className = 'ac-card-title';
+        titleEl.textContent = title;
+        titleEl.title = title;
+        body.appendChild(titleEl);
+
+        const metaText = epName || (network ? network : '');
+        if (metaText) {
+            const metaEl = document.createElement('div');
+            metaEl.className = 'ac-card-meta';
+            metaEl.textContent = metaText;
+            metaEl.title = metaText;
+            body.appendChild(metaEl);
+        }
+
+        card.appendChild(posterWrap);
+        card.appendChild(body);
+
+        function triggerOpen(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (tmdbId && openSeerrFinModal(tmdbId, 'tv')) {
+                return;
+            }
+            openSeriesFallbackModal(entry);
+        }
+
+        card.addEventListener('click', triggerOpen);
+        card.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' || e.key === ' ') {
+                triggerOpen(e);
+            }
+        });
+
+        return card;
+    }
+
+    function renderAnimeCalendar(panel) {
         const cal = state.calendar;
         if (!cal) {
-            renderLoading(panel);
+            renderLoading(panel, state.config.tabTitle || 'Anime Calendar', 'Caricamento calendario AnimeUnity...');
             return;
         }
 
-        const visibleDays = getVisibleDays();
+        const visibleDays = getVisibleAnimeDays();
         const sourceBase = getField(cal, 'SourceBaseUrl', 'sourceBaseUrl') || state.config.animeUnityBaseUrl || '';
         const fetchedAt = formatFetchedAt(getField(cal, 'FetchedAtUtc', 'fetchedAtUtc'));
         const warning = getField(cal, 'Warning', 'warning');
@@ -617,12 +985,11 @@
         if (document.activeElement && panel.contains(document.activeElement)) {
             activeFocusId = document.activeElement.getAttribute('data-ac-focus');
         }
-        const selStart = activeFocusId === 'search' ? document.activeElement.selectionStart : null;
+        const selStart = activeFocusId === 'anime-search' ? document.activeElement.selectionStart : null;
 
         const container = document.createElement('div');
         container.className = 'ac-container';
 
-        // Header
         const hero = document.createElement('div');
         hero.className = 'ac-hero';
 
@@ -639,6 +1006,11 @@
         const actions = document.createElement('div');
         actions.className = 'ac-actions';
 
+        const switcher = buildModeSwitcher('anime');
+        if (switcher) {
+            actions.appendChild(switcher);
+        }
+
         const searchWrap = document.createElement('div');
         searchWrap.className = 'ac-search-wrap';
         searchWrap.innerHTML = '<span class="material-icons ac-search-icon">search</span>';
@@ -647,10 +1019,10 @@
         searchInput.className = 'ac-search-input';
         searchInput.placeholder = 'Cerca nel calendario...';
         searchInput.value = state.searchQuery;
-        searchInput.setAttribute('data-ac-focus', 'search');
+        searchInput.setAttribute('data-ac-focus', 'anime-search');
         searchInput.addEventListener('input', function () {
             state.searchQuery = searchInput.value;
-            renderCalendar(panel);
+            renderAnimeCalendar(panel);
         });
         searchWrap.appendChild(searchInput);
 
@@ -667,7 +1039,7 @@
             btn.textContent = opt.label;
             btn.addEventListener('click', function () {
                 state.langFilter = opt.id;
-                renderCalendar(panel);
+                renderAnimeCalendar(panel);
             });
             langGroup.appendChild(btn);
         });
@@ -678,7 +1050,7 @@
         refreshBtn.title = 'Aggiorna da AnimeUnity';
         refreshBtn.innerHTML = '<span class="material-icons">refresh</span><span>Aggiorna</span>';
         refreshBtn.addEventListener('click', function () {
-            loadCalendar(true);
+            loadAnimeCalendar(true);
         });
 
         actions.appendChild(searchWrap);
@@ -696,7 +1068,6 @@
             container.appendChild(warnBar);
         }
 
-        // Day selector bar
         const dayBar = document.createElement('div');
         dayBar.className = 'ac-day-bar';
 
@@ -704,7 +1075,7 @@
         const dayFilteredMap = {};
         visibleDays.forEach(function (day) {
             const key = getField(day, 'Key', 'key');
-            const filtered = filterEntries(getField(day, 'Entries', 'entries'));
+            const filtered = filterAnimeEntries(getField(day, 'Entries', 'entries'));
             dayFilteredMap[key] = filtered;
             allFilteredCount += filtered.length;
         });
@@ -715,7 +1086,7 @@
         allDayBtn.innerHTML = '<span>Tutti i giorni</span><span class="ac-count">' + allFilteredCount + '</span>';
         allDayBtn.addEventListener('click', function () {
             state.selectedDay = 'all';
-            renderCalendar(panel);
+            renderAnimeCalendar(panel);
         });
         dayBar.appendChild(allDayBtn);
 
@@ -733,14 +1104,13 @@
             btn.innerHTML = '<span>' + escapeHtml(label) + '</span><span class="ac-count">' + count + '</span>';
             btn.addEventListener('click', function () {
                 state.selectedDay = key;
-                renderCalendar(panel);
+                renderAnimeCalendar(panel);
             });
             dayBar.appendChild(btn);
         });
 
         container.appendChild(dayBar);
 
-        // Day sections
         const sectionsToRender = state.selectedDay === 'all'
             ? visibleDays
             : visibleDays.filter(function (d) { return getField(d, 'Key', 'key') === state.selectedDay; });
@@ -763,12 +1133,12 @@
             header.className = 'ac-day-header';
             header.innerHTML =
                 '<h2 class="ac-day-title">' + escapeHtml(label) + '</h2>'
-                + '<span class="ac-day-count">' + entries.length + (entries.length === 1 ? ' anime' : ' anime') + '</span>';
+                + '<span class="ac-day-count">' + entries.length + ' anime</span>';
 
             const grid = document.createElement('div');
             grid.className = 'ac-grid';
             entries.forEach(function (entry) {
-                grid.appendChild(buildEntryCard(entry));
+                grid.appendChild(buildAnimeEntryCard(entry));
             });
 
             section.appendChild(header);
@@ -788,8 +1158,211 @@
         panel.innerHTML = '';
         panel.appendChild(container);
 
-        if (activeFocusId === 'search') {
-            const newInput = panel.querySelector('[data-ac-focus="search"]');
+        if (activeFocusId === 'anime-search') {
+            const newInput = panel.querySelector('[data-ac-focus="anime-search"]');
+            if (newInput) {
+                newInput.focus();
+                if (selStart != null) {
+                    newInput.setSelectionRange(selStart, selStart);
+                }
+            }
+        }
+    }
+
+    function renderSeriesCalendar(panel) {
+        const cal = state.seriesCalendar;
+        if (!cal) {
+            renderLoading(panel, state.config.seriesTabTitle || 'Series Calendar', 'Caricamento serie in uscita da TMDB...');
+            return;
+        }
+
+        const days = getField(cal, 'Days', 'days') || [];
+        const networks = getField(cal, 'AvailableNetworks', 'availableNetworks') || [];
+        const fetchedAt = formatFetchedAt(getField(cal, 'FetchedAtUtc', 'fetchedAtUtc'));
+        const warning = getField(cal, 'Warning', 'warning');
+        const totalCount = getField(cal, 'TotalCount', 'totalCount') || 0;
+
+        let activeFocusId = null;
+        if (document.activeElement && panel.contains(document.activeElement)) {
+            activeFocusId = document.activeElement.getAttribute('data-ac-focus');
+        }
+        const selStart = activeFocusId === 'series-search' ? document.activeElement.selectionStart : null;
+
+        const container = document.createElement('div');
+        container.className = 'ac-container';
+
+        const hero = document.createElement('div');
+        hero.className = 'ac-hero';
+
+        const titleWrap = document.createElement('div');
+        titleWrap.className = 'ac-title-wrap';
+        titleWrap.innerHTML =
+            '<h1 class="ac-title">' + escapeHtml(state.config.seriesTabTitle || 'Series Calendar') + '</h1>'
+            + '<div class="ac-subtitle">'
+            + escapeHtml(totalCount + ' uscite in 7 giorni · Fonte: TMDB')
+            + (fetchedAt ? ' · Aggiornato ' + escapeHtml(fetchedAt) : '')
+            + '</div>';
+
+        const actions = document.createElement('div');
+        actions.className = 'ac-actions';
+
+        const switcher = buildModeSwitcher('series');
+        if (switcher) {
+            actions.appendChild(switcher);
+        }
+
+        const searchWrap = document.createElement('div');
+        searchWrap.className = 'ac-search-wrap';
+        searchWrap.innerHTML = '<span class="material-icons ac-search-icon">search</span>';
+        const searchInput = document.createElement('input');
+        searchInput.type = 'search';
+        searchInput.className = 'ac-search-input';
+        searchInput.placeholder = 'Cerca serie o piattaforma...';
+        searchInput.value = state.seriesSearchQuery;
+        searchInput.setAttribute('data-ac-focus', 'series-search');
+        searchInput.addEventListener('input', function () {
+            state.seriesSearchQuery = searchInput.value;
+            renderSeriesCalendar(panel);
+        });
+        searchWrap.appendChild(searchInput);
+
+        const networkSelect = document.createElement('select');
+        networkSelect.className = 'ac-select';
+        networkSelect.title = 'Filtra per piattaforma streaming';
+        const allOpt = document.createElement('option');
+        allOpt.value = 'all';
+        allOpt.textContent = 'Tutte le piattaforme';
+        networkSelect.appendChild(allOpt);
+        networks.forEach(function (net) {
+            const opt = document.createElement('option');
+            opt.value = net;
+            opt.textContent = net;
+            networkSelect.appendChild(opt);
+        });
+        networkSelect.value = networks.indexOf(state.seriesNetworkFilter) !== -1 ? state.seriesNetworkFilter : 'all';
+        networkSelect.addEventListener('change', function () {
+            state.seriesNetworkFilter = networkSelect.value;
+            renderSeriesCalendar(panel);
+        });
+
+        const refreshBtn = document.createElement('button');
+        refreshBtn.type = 'button';
+        refreshBtn.className = 'ac-btn ac-btn-ghost';
+        refreshBtn.title = 'Aggiorna da TMDB';
+        refreshBtn.innerHTML = '<span class="material-icons">refresh</span><span>Aggiorna</span>';
+        refreshBtn.addEventListener('click', function () {
+            loadSeriesCalendar(true);
+        });
+
+        actions.appendChild(searchWrap);
+        if (networks.length > 0) {
+            actions.appendChild(networkSelect);
+        }
+        actions.appendChild(refreshBtn);
+
+        hero.appendChild(titleWrap);
+        hero.appendChild(actions);
+        container.appendChild(hero);
+
+        if (warning) {
+            const warnBar = document.createElement('div');
+            warnBar.className = 'ac-warning-bar';
+            warnBar.innerHTML = '<span class="material-icons">info</span><span>' + escapeHtml(warning) + '</span>';
+            container.appendChild(warnBar);
+        }
+
+        const dayBar = document.createElement('div');
+        dayBar.className = 'ac-day-bar';
+
+        let allFilteredCount = 0;
+        const dayFilteredMap = {};
+        days.forEach(function (day) {
+            const key = getField(day, 'Key', 'key');
+            const filtered = filterSeriesEntries(getField(day, 'Entries', 'entries'));
+            dayFilteredMap[key] = filtered;
+            allFilteredCount += filtered.length;
+        });
+
+        const allDayBtn = document.createElement('button');
+        allDayBtn.type = 'button';
+        allDayBtn.className = 'ac-day-pill' + (state.seriesSelectedDay === 'all' ? ' is-active' : '');
+        allDayBtn.innerHTML = '<span>Tutti i giorni</span><span class="ac-count">' + allFilteredCount + '</span>';
+        allDayBtn.addEventListener('click', function () {
+            state.seriesSelectedDay = 'all';
+            renderSeriesCalendar(panel);
+        });
+        dayBar.appendChild(allDayBtn);
+
+        days.forEach(function (day) {
+            const key = getField(day, 'Key', 'key');
+            const label = getField(day, 'Label', 'label');
+            const isToday = !!getField(day, 'IsToday', 'isToday');
+            const count = (dayFilteredMap[key] || []).length;
+
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'ac-day-pill'
+                + (isToday ? ' is-today' : '')
+                + (state.seriesSelectedDay === key ? ' is-active' : '');
+            btn.innerHTML = '<span>' + escapeHtml(label) + '</span><span class="ac-count">' + count + '</span>';
+            btn.addEventListener('click', function () {
+                state.seriesSelectedDay = key;
+                renderSeriesCalendar(panel);
+            });
+            dayBar.appendChild(btn);
+        });
+
+        container.appendChild(dayBar);
+
+        const sectionsToRender = state.seriesSelectedDay === 'all'
+            ? days
+            : days.filter(function (d) { return getField(d, 'Key', 'key') === state.seriesSelectedDay; });
+
+        let renderedAny = false;
+        sectionsToRender.forEach(function (day) {
+            const key = getField(day, 'Key', 'key');
+            const label = getField(day, 'Label', 'label');
+            const isToday = !!getField(day, 'IsToday', 'isToday');
+            const entries = dayFilteredMap[key] || [];
+            if (entries.length === 0) {
+                return;
+            }
+
+            renderedAny = true;
+            const section = document.createElement('section');
+            section.className = 'ac-day-section' + (isToday ? ' ac-day-today' : '');
+
+            const header = document.createElement('div');
+            header.className = 'ac-day-header';
+            header.innerHTML =
+                '<h2 class="ac-day-title">' + escapeHtml(label) + '</h2>'
+                + '<span class="ac-day-count">' + entries.length + ' serie</span>';
+
+            const grid = document.createElement('div');
+            grid.className = 'ac-grid';
+            entries.forEach(function (entry) {
+                grid.appendChild(buildSeriesEntryCard(entry));
+            });
+
+            section.appendChild(header);
+            section.appendChild(grid);
+            container.appendChild(section);
+        });
+
+        if (!renderedAny) {
+            const empty = document.createElement('div');
+            empty.className = 'ac-empty';
+            empty.innerHTML =
+                '<span class="material-icons">tv_off</span>'
+                + '<div>Nessuna serie corrisponde ai filtri selezionati.</div>';
+            container.appendChild(empty);
+        }
+
+        panel.innerHTML = '';
+        panel.appendChild(container);
+
+        if (activeFocusId === 'series-search') {
+            const newInput = panel.querySelector('[data-ac-focus="series-search"]');
             if (newInput) {
                 newInput.focus();
                 if (selStart != null) {
@@ -807,7 +1380,7 @@
         return false;
     }
 
-    function updateEntryCache(animeId, tmdbId, mediaType, seerrStatus) {
+    function updateAnimeEntryCache(animeId, tmdbId, mediaType, seerrStatus) {
         if (!state.calendar) {
             return;
         }
@@ -825,6 +1398,20 @@
         });
     }
 
+    function updateSeriesEntryStatus(tmdbId, seerrStatus) {
+        if (!state.seriesCalendar) {
+            return;
+        }
+        const days = getField(state.seriesCalendar, 'Days', 'days') || [];
+        days.forEach(function (day) {
+            (getField(day, 'Entries', 'entries') || []).forEach(function (e) {
+                if (getField(e, 'TmdbId', 'tmdbId') === tmdbId) {
+                    e.SeerrStatus = seerrStatus;
+                }
+            });
+        });
+    }
+
     function handleAnimeClick(entry, cardEl) {
         const animeId = getField(entry, 'AnimeId', 'animeId');
         const slug = getField(entry, 'Slug', 'slug') || '';
@@ -833,7 +1420,6 @@
         const knownTmdbId = getField(entry, 'TmdbId', 'tmdbId');
         const knownMediaType = getField(entry, 'MediaType', 'mediaType') || 'tv';
 
-        // Fast path when already mapped and SeerrFin modal is available.
         if (knownTmdbId && openSeerrFinModal(knownTmdbId, knownMediaType)) {
             return;
         }
@@ -862,10 +1448,9 @@
                 const seerrStatus = getField(res, 'SeerrStatus', 'seerrStatus');
 
                 if (matched && tmdbId) {
-                    updateEntryCache(animeId, tmdbId, mediaType, seerrStatus);
+                    updateAnimeEntryCache(animeId, tmdbId, mediaType, seerrStatus);
                 }
 
-                // Exact same behavior as JellyCaroselli when match is reliable and SeerrFin modal exists.
                 if (matched && confidence === 'high' && tmdbId && openSeerrFinModal(tmdbId, mediaType)) {
                     return;
                 }
@@ -896,6 +1481,105 @@
         document.body.style.overflow = '';
     }
 
+    function openSeriesFallbackModal(entry) {
+        closeModal();
+
+        const tmdbId = getField(entry, 'TmdbId', 'tmdbId');
+        const title = getField(entry, 'Title', 'title') || 'Serie TV';
+        const posterUrl = getField(entry, 'PosterUrl', 'posterUrl');
+        const backdropUrl = getField(entry, 'BackdropUrl', 'backdropUrl');
+        const overview = getField(entry, 'Overview', 'overview') || '';
+        const network = getField(entry, 'Network', 'network') || '';
+        const seasonNum = getField(entry, 'SeasonNumber', 'seasonNumber');
+        const epNum = getField(entry, 'EpisodeNumber', 'episodeNumber');
+        const epName = getField(entry, 'EpisodeName', 'episodeName') || '';
+        const epCode = formatEpisodeCode(seasonNum, epNum);
+
+        const backdrop = document.createElement('div');
+        backdrop.className = 'ac-modal-backdrop';
+
+        const modal = document.createElement('div');
+        modal.className = 'ac-modal';
+        modal.setAttribute('role', 'dialog');
+        modal.setAttribute('aria-modal', 'true');
+
+        const heroBg = backdropUrl
+            ? ' style="background-image:linear-gradient(to top, #12151f 10%, rgba(18,21,31,0.55) 100%),url(\'' + escapeHtml(backdropUrl) + '\')"'
+            : '';
+
+        modal.innerHTML =
+            '<div class="ac-modal-hero"' + heroBg + '>'
+            + '<button type="button" class="ac-modal-close" aria-label="Chiudi"><span class="material-icons">close</span></button>'
+            + '<div class="ac-modal-hero-inner">'
+            + (posterUrl ? '<img class="ac-modal-poster" src="' + escapeHtml(posterUrl) + '" alt="' + escapeHtml(title) + '" />' : '')
+            + '<div class="ac-modal-info">'
+            + '<h2 class="ac-modal-title">' + escapeHtml(title) + '</h2>'
+            + '<div class="ac-modal-sub">'
+            + escapeHtml([network, epCode, epName].filter(Boolean).join(' · ') || ('TMDB ID ' + tmdbId))
+            + '</div>'
+            + (overview ? '<p class="ac-modal-overview">' + escapeHtml(overview) + '</p>' : '')
+            + '</div>'
+            + '</div>'
+            + '</div>'
+            + '<div class="ac-modal-body">'
+            + '<div class="ac-modal-status" hidden></div>'
+            + '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between;">'
+            + '<span style="font-size:0.84rem;color:rgba(226,232,240,0.72);">SeerrFin non rilevato: puoi inviare una richiesta diretta a Seerr.</span>'
+            + '<button type="button" class="ac-btn ac-btn-primary ac-fallback-req-btn">Richiedi su Seerr</button>'
+            + '</div>'
+            + '</div>';
+
+        backdrop.appendChild(modal);
+        document.body.appendChild(backdrop);
+        document.body.style.overflow = 'hidden';
+        state.modalEl = backdrop;
+
+        state.modalEscHandler = function (e) {
+            if (e.key === 'Escape') {
+                closeModal();
+            }
+        };
+        document.addEventListener('keydown', state.modalEscHandler);
+
+        backdrop.addEventListener('click', function (e) {
+            if (e.target === backdrop) {
+                closeModal();
+            }
+        });
+        modal.querySelector('.ac-modal-close').addEventListener('click', closeModal);
+
+        const statusEl = modal.querySelector('.ac-modal-status');
+        const reqBtn = modal.querySelector('.ac-fallback-req-btn');
+        reqBtn.addEventListener('click', function () {
+            reqBtn.disabled = true;
+            reqBtn.textContent = 'Invio...';
+            ApiClient.ajax({
+                url: ApiClient.getUrl('AnimeCalendar/request'),
+                type: 'POST',
+                dataType: 'json',
+                contentType: 'application/json',
+                data: JSON.stringify({ tmdbId: tmdbId, mediaType: 'tv' })
+            }).then(function () {
+                statusEl.hidden = false;
+                statusEl.className = 'ac-modal-status';
+                statusEl.textContent = 'Richiesta inviata a Seerr con successo!';
+                reqBtn.textContent = 'Inviato';
+                updateSeriesEntryStatus(tmdbId, 2);
+                const pair = getOrCreatePanel();
+                if (pair && getActiveMode() === 'series') {
+                    renderSeriesCalendar(pair.panel);
+                }
+            }).catch(function (err) {
+                const msg = (err && err.responseJSON && err.responseJSON.message) || 'Errore durante la richiesta a Seerr.';
+                statusEl.hidden = false;
+                statusEl.className = 'ac-modal-status is-error';
+                statusEl.textContent = msg;
+                reqBtn.disabled = false;
+                reqBtn.textContent = 'Riprova';
+            });
+        });
+    }
+
     function openDisambiguationModal(entry, resolveRes) {
         closeModal();
 
@@ -916,7 +1600,9 @@
         modal.setAttribute('role', 'dialog');
         modal.setAttribute('aria-modal', 'true');
 
-        const heroBg = bannerUrl ? ' style="background-image:linear-gradient(to top, #12151f 10%, rgba(18,21,31,0.55) 100%),url(\'' + escapeHtml(bannerUrl) + '\')"' : '';
+        const heroBg = bannerUrl
+            ? ' style="background-image:linear-gradient(to top, #12151f 10%, rgba(18,21,31,0.55) 100%),url(\'' + escapeHtml(bannerUrl) + '\')"'
+            : '';
 
         modal.innerHTML =
             '<div class="ac-modal-hero"' + heroBg + '>'
@@ -1018,7 +1704,7 @@
 
                 const actionBtn = row.querySelector('button');
                 actionBtn.addEventListener('click', function () {
-                    updateEntryCache(animeId, cTmdbId, cType, cStatus);
+                    updateAnimeEntryCache(animeId, cTmdbId, cType, cStatus);
                     if (hasSeerrFinModal) {
                         closeModal();
                         openSeerrFinModal(cTmdbId, cType);
@@ -1036,10 +1722,10 @@
                     }).then(function () {
                         setStatus('Richiesta inviata a Seerr con successo!', false);
                         actionBtn.textContent = 'Inviato';
-                        updateEntryCache(animeId, cTmdbId, cType, 2);
+                        updateAnimeEntryCache(animeId, cTmdbId, cType, 2);
                         const pair = getOrCreatePanel();
-                        if (pair && isCalendarRoute()) {
-                            renderCalendar(pair.panel);
+                        if (pair && getActiveMode() === 'anime') {
+                            renderAnimeCalendar(pair.panel);
                         }
                     }).catch(function (err) {
                         const msg = (err && err.responseJSON && err.responseJSON.message) || 'Errore durante la richiesta a Seerr.';
@@ -1094,17 +1780,17 @@
 
             if (link.hasAttribute(NAV_ATTR)) {
                 event.preventDefault();
+                const mode = link.getAttribute(NAV_ATTR);
                 const drawer = link.closest('.MuiDrawer-paper');
                 const hiddenDrawer = drawer && getComputedStyle(drawer).visibility === 'hidden';
                 if (hiddenDrawer) {
                     event.stopPropagation();
                 }
-                window.location.hash = ROUTE_HASH;
+                window.location.hash = mode === 'series' ? SERIES_ROUTE_HASH : ANIME_ROUTE_HASH;
                 syncRouteState();
                 return;
             }
 
-            // Leaving Anime Calendar via another header/drawer link.
             const href = link.getAttribute('href') || '';
             if (href.indexOf('#/') === 0 && link.closest('header.MuiAppBar-root, .MuiDrawer-paper')) {
                 setTimeout(syncRouteState, 0);
@@ -1130,8 +1816,11 @@
         });
 
         document.addEventListener('seerrfin-request-changed', function () {
-            if (isCalendarRoute()) {
-                loadCalendar(true);
+            const mode = getActiveMode();
+            if (mode === 'anime') {
+                loadAnimeCalendar(true);
+            } else if (mode === 'series') {
+                loadSeriesCalendar(true);
             }
         });
     }
@@ -1160,7 +1849,7 @@
                 rafPending = false;
                 ensureModernNavLinks();
                 ensureLegacyNavLink();
-                if (isCalendarRoute()) {
+                if (getActiveMode()) {
                     const main = document.querySelector('main') || document.querySelector('.mainAnimatedPages');
                     if (main && !main.classList.contains(ACTIVE_MAIN_CLASS)) {
                         syncRouteState();

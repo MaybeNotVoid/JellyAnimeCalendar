@@ -18,6 +18,7 @@ public class AnimeCalendarController : ControllerBase
     private static readonly string ResourcePrefix = $"{typeof(AnimeCalendarPlugin).Namespace}.Inject.";
 
     private readonly AnimeUnityCalendarService _calendarService;
+    private readonly TmdbSeriesCalendarService _seriesCalendarService;
     private readonly AnimeTmdbResolverService _resolverService;
     private readonly SeerrBridgeService _seerrBridge;
     private readonly IHttpClientFactory _httpClientFactory;
@@ -27,11 +28,13 @@ public class AnimeCalendarController : ControllerBase
     /// </summary>
     public AnimeCalendarController(
         AnimeUnityCalendarService calendarService,
+        TmdbSeriesCalendarService seriesCalendarService,
         AnimeTmdbResolverService resolverService,
         SeerrBridgeService seerrBridge,
         IHttpClientFactory httpClientFactory)
     {
         _calendarService = calendarService;
+        _seriesCalendarService = seriesCalendarService;
         _resolverService = resolverService;
         _seerrBridge = seerrBridge;
         _httpClientFactory = httpClientFactory;
@@ -63,13 +66,17 @@ public class AnimeCalendarController : ControllerBase
         var cfg = AnimeCalendarPlugin.Instance?.Configuration;
         return Ok(new
         {
+            enableAnimeCalendar = cfg?.EnableAnimeCalendar ?? true,
             tabTitle = string.IsNullOrWhiteSpace(cfg?.TabTitle) ? "Anime Calendar" : cfg.TabTitle.Trim(),
+            enableSeriesCalendar = cfg?.EnableSeriesCalendar ?? true,
+            seriesTabTitle = string.IsNullOrWhiteSpace(cfg?.SeriesTabTitle) ? "Series Calendar" : cfg.SeriesTabTitle.Trim(),
             tabPosition = NormalizeTabPosition(cfg?.TabPosition),
             showUndeterminedSection = cfg?.ShowUndeterminedSection ?? true,
             defaultLanguageFilter = NormalizeLanguageFilter(cfg?.DefaultLanguageFilter),
             enableSeerrStatusBadges = cfg?.EnableSeerrStatusBadges ?? true,
             animeUnityBaseUrl = _calendarService.ActiveBaseUrl,
-            hasSeerrBackend = _seerrBridge.HasSeerrConfigured()
+            hasSeerrBackend = _seerrBridge.HasSeerrConfigured(),
+            hasTmdbKey = _seerrBridge.HasTmdbKey()
         });
     }
 
@@ -196,6 +203,49 @@ public class AnimeCalendarController : ControllerBase
     }
 
     /// <summary>
+    /// Returns the rolling 7-day TV series calendar from TMDB across all streaming services and networks.
+    /// </summary>
+    [HttpGet("series-calendar")]
+    [Authorize]
+    public async Task<ActionResult<SeriesCalendarResponseDto>> GetSeriesCalendar(
+        [FromQuery] bool refresh = false,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var calendar = await _seriesCalendarService
+                .GetWeeklySeriesCalendarAsync(refresh, cancellationToken)
+                .ConfigureAwait(false);
+
+            return Ok(calendar);
+        }
+        catch (MissingTmdbKeyException ex)
+        {
+            return BadRequest(new { missingTmdbKey = true, message = ex.Message });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(502, new { message = $"Impossibile caricare il calendario serie da TMDB: {ex.Message}" });
+        }
+    }
+
+    /// <summary>
+    /// Tests a TMDB API key (or the inherited effective key from SeerrFin / SeerrHomeCarousel).
+    /// </summary>
+    [HttpGet("test-tmdb")]
+    [Authorize]
+    public async Task<ActionResult> TestTmdb(
+        [FromQuery] string? apiKey = null,
+        CancellationToken cancellationToken = default)
+    {
+        var (success, message) = await _seriesCalendarService
+            .TestTmdbConnectionAsync(apiKey, cancellationToken)
+            .ConfigureAwait(false);
+
+        return Ok(new { success, message });
+    }
+
+    /// <summary>
     /// Clears cached calendar and detail data.
     /// </summary>
     [HttpPost("clear-cache")]
@@ -203,6 +253,7 @@ public class AnimeCalendarController : ControllerBase
     public ActionResult ClearCache()
     {
         _calendarService.ClearCache();
+        _seriesCalendarService.ClearCache();
         return Ok(new { cleared = true });
     }
 

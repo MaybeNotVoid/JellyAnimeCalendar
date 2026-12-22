@@ -148,6 +148,121 @@ a[data-anime-calendar-nav].ac-nav-active::after {
     color: #fff;
 }
 
+.ac-mode-switch {
+    display: inline-flex;
+    align-items: center;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 999px;
+    padding: 2px;
+    gap: 2px;
+}
+
+.ac-mode-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    border: none;
+    background: transparent;
+    color: rgba(226, 232, 240, 0.78);
+    font-size: 0.8rem;
+    font-weight: 600;
+    padding: 0.38rem 0.78rem;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.ac-mode-btn .material-icons {
+    font-size: 1rem;
+}
+
+.ac-mode-btn:hover {
+    color: #fff;
+}
+
+.ac-mode-btn.is-active {
+    background: rgba(56, 189, 248, 0.24);
+    color: #fff;
+}
+
+.ac-select {
+    padding: 0.48rem 0.9rem;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: #171c2b;
+    color: #f8fafc;
+    font-size: 0.84rem;
+    font-weight: 500;
+    outline: none;
+    cursor: pointer;
+    max-width: 220px;
+}
+
+.ac-select:focus {
+    border-color: rgba(56, 189, 248, 0.7);
+}
+
+.ac-badge-rating {
+    background: rgba(15, 23, 42, 0.86);
+    border: 1px solid rgba(250, 204, 21, 0.45);
+    color: #fde047;
+}
+
+.ac-net-badge {
+    max-width: 118px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ac-net-netflix {
+    background: rgba(220, 38, 38, 0.92);
+}
+
+.ac-net-prime {
+    background: rgba(2, 132, 199, 0.92);
+}
+
+.ac-net-disney {
+    background: rgba(67, 56, 202, 0.92);
+}
+
+.ac-net-apple {
+    background: rgba(51, 65, 85, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+.ac-net-hbo {
+    background: rgba(126, 34, 206, 0.92);
+}
+
+.ac-net-paramount {
+    background: rgba(29, 78, 216, 0.92);
+}
+
+.ac-net-sky {
+    background: rgba(14, 116, 144, 0.92);
+}
+
+.ac-net-hulu {
+    background: rgba(21, 128, 61, 0.92);
+}
+
+.ac-net-crunchyroll {
+    background: rgba(234, 88, 12, 0.92);
+}
+
+.ac-net-default {
+    background: rgba(15, 23, 42, 0.84);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.ac-ep-aired {
+    background: rgba(22, 163, 74, 0.88);
+    border-color: rgba(255, 255, 255, 0.18);
+}
+
 .ac-btn {
     display: inline-flex;
     align-items: center;
