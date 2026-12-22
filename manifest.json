@@ -1,0 +1,23 @@
+[
+  {
+    "guid": "c8e4b2a1-5f9d-4c3e-8a7b-1d2e3f4a5b6c",
+    "name": "AnimeCalendar",
+    "description": "Adds an Anime Calendar tab to the Jellyfin 12.4 top bar scraped from AnimeUnity with SeerrFin request modal integration.",
+    "overview": "Scrapes the weekly AnimeUnity airing calendar (with configurable domain and automatic TLD detection) and opens the SeerrFin modal when clicking any anime.",
+    "owner": "MaybeNotVoid",
+    "category": "General",
+    "imageUrl": "https://raw.githubusercontent.com/MaybeNotVoid/JellyAnimeCalendar/main/thumb.png",
+    "repositoryUrl": "https://github.com/MaybeNotVoid/JellyAnimeCalendar",
+    "versions": [
+      {
+        "version": "1.0.0.0",
+        "changelog": "Release 1.0.0.0 (Jellyfin 12.4)",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/MaybeNotVoid/JellyAnimeCalendar/releases/download/v1.0.0.0/Jellyfin.Plugin.AnimeCalendar_12.4.0.zip",
+        "checksum": "F7D5162A88C8BC6DCD5D34A5980E9E9D",
+        "timestamp": "2026-12-22T00:27:56Z",
+        "dependencies": []
+      }
+    ]
+  }
+]

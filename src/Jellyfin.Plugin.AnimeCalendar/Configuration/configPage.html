@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="utf-8" />
+    <title>AnimeCalendar</title>
+</head>
+<body>
+    <div id="AnimeCalendarConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-select,emby-checkbox">
+        <div data-role="content">
+            <div class="content-primary">
+                <form id="AnimeCalendarConfigForm">
+                    <div class="sectionTitleContainer flex align-items-center">
+                        <h2 class="sectionTitle">AnimeCalendar</h2>
+                    </div>
+                    <p class="fieldDescription">
+                        Aggiunge la sezione <strong>Anime Calendar</strong> nella barra superiore di Jellyfin 12.4 leggendo il calendario da AnimeUnity e aprendo il modale di <strong>SeerrFin</strong> al clic su un titolo.
+                    </p>
+
+                    <div class="verticalSection">
+                        <h3 class="sectionTitle">Sorgente AnimeUnity</h3>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="acAnimeUnityBaseUrl">Dominio AnimeUnity</label>
+                            <input id="acAnimeUnityBaseUrl" type="text" is="emby-input" placeholder="https://animeunity.cv" />
+                            <div class="fieldDescription">
+                                Se AnimeUnity cambia estensione, aggiorna questo indirizzo (es. <code>https://animeunity.cv</code>).
+                            </div>
+                        </div>
+
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label>
+                                <input id="acAutoDetectDomain" type="checkbox" is="emby-checkbox" />
+                                <span>Rilevamento automatico dominio di backup</span>
+                            </label>
+                            <div class="fieldDescription checkboxFieldDescription">
+                                Se il dominio configurato non risponde, segue eventuali redirect e prova automaticamente gli altri TLD noti di AnimeUnity.
+                            </div>
+                        </div>
+
+                        <div style="display:flex;gap:10px;flex-wrap:wrap;margin:12px 0 6px;">
+                            <button id="acTestDomainBtn" is="emby-button" type="button" class="raised">
+                                <span>Testa / Rileva dominio</span>
+                            </button>
+                            <button id="acClearCacheBtn" is="emby-button" type="button" class="raised">
+                                <span>Svuota cache</span>
+                            </button>
+                        </div>
+                        <div id="acDomainStatus" class="fieldDescription" style="min-height:1.4em;"></div>
+                    </div>
+
+                    <div class="verticalSection">
+                        <h3 class="sectionTitle">Interfaccia e Calendario</h3>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="acTabTitle">Nome voce nella barra in alto</label>
+                            <input id="acTabTitle" type="text" is="emby-input" placeholder="Anime Calendar" />
+                        </div>
+
+                        <div class="selectContainer">
+                            <label class="selectLabel" for="acTabPosition">Posizione nella barra in alto</label>
+                            <select id="acTabPosition" is="emby-select">
+                                <option value="afterSeerrFin">Subito dopo le schede SeerrFin</option>
+                                <option value="afterFavorites">Subito dopo Preferiti</option>
+                                <option value="beforeMore">Prima del menu Altro</option>
+                            </select>
+                        </div>
+
+                        <div class="selectContainer">
+                            <label class="selectLabel" for="acDefaultLanguageFilter">Filtro lingua predefinito</label>
+                            <select id="acDefaultLanguageFilter" is="emby-select">
+                                <option value="all">Tutti</option>
+                                <option value="sub">Solo SUB</option>
+                                <option value="dub">Solo DUB ITA</option>
+                            </select>
+                        </div>
+
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="acCacheDurationMinutes">Durata cache calendario (minuti)</label>
+                            <input id="acCacheDurationMinutes" type="number" is="emby-input" min="5" max="360" step="5" />
+                            <div class="fieldDescription">Valore consigliato: 30 minuti (range 5 - 360).</div>
+                        </div>
+
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label>
+                                <input id="acShowUndeterminedSection" type="checkbox" is="emby-checkbox" />
+                                <span>Mostra sezione "Indeterminato"</span>
+                            </label>
+                            <div class="fieldDescription checkboxFieldDescription">
+                                Include anche gli anime senza giorno o orario fisso di uscita.
+                            </div>
+                        </div>
+
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label>
+                                <input id="acEnableSeerrStatusBadges" type="checkbox" is="emby-checkbox" />
+                                <span>Mostra badge stato Seerr sulle card</span>
+                            </label>
+                            <div class="fieldDescription checkboxFieldDescription">
+                                Mostra se un anime già mappato è Disponibile, Richiesto o In attesa su Seerr.
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="verticalSection">
+                        <h3 class="sectionTitle">Seerr e TMDB (opzionali)</h3>
+                        <p class="fieldDescription">
+                            Se lasciati vuoti, il plugin legge automaticamente le credenziali già impostate in <strong>SeerrFin</strong>.
+                        </p>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="acSeerrUrl">URL Seerr / Jellyseerr</label>
+                            <input id="acSeerrUrl" type="text" is="emby-input" placeholder="http://localhost:5055" />
+                        </div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="acSeerrApiKey">API Key Seerr</label>
+                            <input id="acSeerrApiKey" type="password" is="emby-input" />
+                        </div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="acTmdbApiKey">TMDB API Key (v3) o Token (v4)</label>
+                            <input id="acTmdbApiKey" type="password" is="emby-input" />
+                        </div>
+                    </div>
+
+                    <div>
+                        <button is="emby-button" type="submit" class="raised button-submit block">
+                            <span>Salva</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <script type="text/javascript">
+            (function () {
+                const PLUGIN_ID = 'c8e4b2a1-5f9d-4c3e-8a7b-1d2e3f4a5b6c';
+                const page = document.querySelector('#AnimeCalendarConfigPage');
+                const statusEl = page.querySelector('#acDomainStatus');
+
+                function setStatus(text, color) {
+                    statusEl.textContent = text || '';
+                    statusEl.style.color = color || '';
+                }
+
+                page.addEventListener('pageshow', function () {
+                    Dashboard.showLoadingMsg();
+                    ApiClient.getPluginConfiguration(PLUGIN_ID).then(function (cfg) {
+                        page.querySelector('#acAnimeUnityBaseUrl').value = cfg.AnimeUnityBaseUrl || 'https://animeunity.cv';
+                        page.querySelector('#acAutoDetectDomain').checked = cfg.AutoDetectDomain !== false;
+                        page.querySelector('#acTabTitle').value = cfg.TabTitle || 'Anime Calendar';
+                        page.querySelector('#acTabPosition').value = cfg.TabPosition || 'afterSeerrFin';
+                        page.querySelector('#acDefaultLanguageFilter').value = cfg.DefaultLanguageFilter || 'all';
+                        page.querySelector('#acCacheDurationMinutes').value = cfg.CacheDurationMinutes || 30;
+                        page.querySelector('#acShowUndeterminedSection').checked = cfg.ShowUndeterminedSection !== false;
+                        page.querySelector('#acEnableSeerrStatusBadges').checked = cfg.EnableSeerrStatusBadges !== false;
+                        page.querySelector('#acSeerrUrl').value = cfg.SeerrUrl || '';
+                        page.querySelector('#acSeerrApiKey').value = cfg.SeerrApiKey || '';
+                        page.querySelector('#acTmdbApiKey').value = cfg.TmdbApiKey || '';
+                        Dashboard.hideLoadingMsg();
+                    }).catch(function () {
+                        Dashboard.hideLoadingMsg();
+                    });
+                });
+
+                page.querySelector('#acTestDomainBtn').addEventListener('click', function () {
+                    const url = page.querySelector('#acAnimeUnityBaseUrl').value.trim();
+                    const autoDetect = page.querySelector('#acAutoDetectDomain').checked;
+                    setStatus('Verifica dominio in corso...', '');
+                    ApiClient.ajax({
+                        url: ApiClient.getUrl('AnimeCalendar/test-domain?url=' + encodeURIComponent(url) + '&autoDetect=' + autoDetect),
+                        type: 'GET',
+                        dataType: 'json'
+                    }).then(function (res) {
+                        if (res && (res.Success || res.success)) {
+                            const working = res.WorkingBaseUrl || res.workingBaseUrl;
+                            if (working) {
+                                page.querySelector('#acAnimeUnityBaseUrl').value = working;
+                            }
+                            setStatus(res.Message || res.message || 'Dominio raggiungibile.', '#4ade80');
+                        } else {
+                            setStatus((res && (res.Message || res.message)) || 'Nessun dominio raggiungibile.', '#f87171');
+                        }
+                    }).catch(function () {
+                        setStatus('Errore durante il test del dominio.', '#f87171');
+                    });
+                });
+
+                page.querySelector('#acClearCacheBtn').addEventListener('click', function () {
+                    ApiClient.ajax({
+                        url: ApiClient.getUrl('AnimeCalendar/clear-cache'),
+                        type: 'POST',
+                        dataType: 'json'
+                    }).then(function () {
+                        setStatus('Cache svuotata.', '#4ade80');
+                    }).catch(function () {
+                        setStatus('Errore durante lo svuotamento della cache.', '#f87171');
+                    });
+                });
+
+                page.querySelector('#AnimeCalendarConfigForm').addEventListener('submit', function (e) {
+                    e.preventDefault();
+                    Dashboard.showLoadingMsg();
+                    ApiClient.getPluginConfiguration(PLUGIN_ID).then(function (cfg) {
+                        cfg.AnimeUnityBaseUrl = page.querySelector('#acAnimeUnityBaseUrl').value.trim() || 'https://animeunity.cv';
+                        cfg.AutoDetectDomain = page.querySelector('#acAutoDetectDomain').checked;
+                        cfg.TabTitle = page.querySelector('#acTabTitle').value.trim() || 'Anime Calendar';
+                        cfg.TabPosition = page.querySelector('#acTabPosition').value || 'afterSeerrFin';
+                        cfg.DefaultLanguageFilter = page.querySelector('#acDefaultLanguageFilter').value || 'all';
+                        const mins = parseInt(page.querySelector('#acCacheDurationMinutes').value, 10);
+                        cfg.CacheDurationMinutes = isNaN(mins) ? 30 : Math.min(360, Math.max(5, mins));
+                        cfg.ShowUndeterminedSection = page.querySelector('#acShowUndeterminedSection').checked;
+                        cfg.EnableSeerrStatusBadges = page.querySelector('#acEnableSeerrStatusBadges').checked;
+                        cfg.SeerrUrl = page.querySelector('#acSeerrUrl').value.trim();
+                        cfg.SeerrApiKey = page.querySelector('#acSeerrApiKey').value.trim();
+                        cfg.TmdbApiKey = page.querySelector('#acTmdbApiKey').value.trim();
+
+                        return ApiClient.updatePluginConfiguration(PLUGIN_ID, cfg);
+                    }).then(function (result) {
+                        Dashboard.processPluginConfigurationUpdateResult(result);
+                    }).catch(function () {
+                        Dashboard.hideLoadingMsg();
+                    });
+                    return false;
+                });
+            })();
+        </script>
+    </div>
+</body>
+</html>
